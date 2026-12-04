@@ -3010,11 +3010,25 @@ function antStrip(): HTMLElement {
   return strip;
 }
 
+/**
+ * How much of the planned work is finished.
+ *
+ * Cancelled tasks are left out of both halves. They were dropped on purpose, and
+ * keeping them in the denominator froze the bar below 100% forever: a colony
+ * closed with pending work cancels the rest, so its bar could never read
+ * complete. Measured in a real run: 4 tasks, 3 done, 1 cancelled, 75% for good.
+ */
+function taskProgress(tasks: readonly Task[]): { done: number; total: number; percent: number } {
+  const planned = tasks.filter((task) => task.status !== "cancelled");
+  const done = planned.filter((task) => task.status === "done").length;
+  const total = planned.length;
+  return { done, total, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+}
+
 function renderOverview(view: HTMLElement, state: ColonySnapshot): void {
   const usage = usageOf(state, state.usage ?? {});
   const health = healthOf(state);
   const tasks = state.tasks ?? [];
-  const done = tasks.filter((task) => task.status === "done").length;
 
   const goal = el("section", { class: "goal-card" });
 
@@ -3051,10 +3065,11 @@ function renderOverview(view: HTMLElement, state: ColonySnapshot): void {
   // Two real charts and one rhythm line: progress, states, activity.
   const charts = el("div", { class: "goal-charts" });
   const progressMount = el("div", { class: "progress-mount" });
+  const progress = taskProgress(tasks);
   mountProgress(progressMount, {
-    value: tasks.length ? (done / tasks.length) * 100 : 0,
+    value: progress.percent,
     tone: "success",
-    label: `${t("chart.progress")} · ${done}/${tasks.length}`,
+    label: `${t("chart.progress")} · ${progress.done}/${progress.total}`,
   });
   charts.append(progressMount, statesBar(state), activitySpark(state));
   goal.append(charts);
@@ -3113,14 +3128,13 @@ function renderOverview(view: HTMLElement, state: ColonySnapshot): void {
   plan.append(el("h2", { textContent: state.tasks.length > 0 ? t("overview.tasks") : t("overview.plan") }));
   const taskList = state.tasks ?? [];
   if (taskList.length > 0) {
-    const done = taskList.filter((task) => task.status === "done").length;
-    const total = taskList.length;
-    const progress = el("div", { class: "progress-row" });
-    progress.append(
-      el("span", { textContent: t("overview.progress", { done, total }) }),
-      el("span", { class: "progress-track" }, el("span", { class: "progress-fill", attrs: { style: `width:${Math.round((done / total) * 100)}%` } })),
+    const planned = taskProgress(taskList);
+    const row = el("div", { class: "progress-row" });
+    row.append(
+      el("span", { textContent: t("overview.progress", { done: planned.done, total: planned.total }) }),
+      el("span", { class: "progress-track" }, el("span", { class: "progress-fill", attrs: { style: `width:${planned.percent}%` } })),
     );
-    plan.append(progress);
+    plan.append(row);
   }
   if (taskList.length > 0) {
     plan.append(taskRows(taskList));

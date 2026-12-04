@@ -107,3 +107,22 @@ describe("a report in the queue is body copy, not a headline", () => {
     expect(PANEL).toMatch(/class: "queue-facts"/);
   });
 });
+
+describe("the task bar can reach 100%", () => {
+  test("cancelled tasks are not work in progress", () => {
+    // The bar was done / tasks.length, and tasks.length counted cancelled ones.
+    // A colony closed with pending work cancels the rest, so its bar froze
+    // below complete for good: measured, 4 tasks, 3 done, 1 cancelled, 75%.
+    expect(PANEL).toContain("function taskProgress");
+    expect(PANEL).toMatch(/task\.status !== "cancelled"/);
+    // The sum is written once, inside the helper. It used to be copied into the
+    // card and into the task row, which is how the two could disagree.
+    expect(PANEL).not.toMatch(/\(done \/ tasks\.length\) \* 100/);
+    expect(PANEL.match(/\(done \/ total\) \* 100/g)?.length ?? 0).toBe(1);
+  });
+
+  test("both the bar and the row use the same numbers", () => {
+    // They were two copies of the same sum in two places.
+    expect(PANEL.match(/taskProgress\(/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  });
+});

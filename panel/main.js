@@ -12663,11 +12663,16 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     return strip;
   }
+  function taskProgress(tasks) {
+    const planned = tasks.filter((task) => task.status !== "cancelled");
+    const done = planned.filter((task) => task.status === "done").length;
+    const total = planned.length;
+    return { done, total, percent: total > 0 ? Math.round(done / total * 100) : 0 };
+  }
   function renderOverview(view, state) {
     const usage = usageOf(state, state.usage ?? {});
     const health = healthOf(state);
     const tasks = state.tasks ?? [];
-    const done = tasks.filter((task) => task.status === "done").length;
     const goal = el2("section", { class: "goal-card" });
     const head = el2("div", { class: "health-head" });
     const healthTone = health.key === "blocked" ? "error" : health.key === "needs" ? "warning" : health.key === "working" ? "success" : health.key === "closed" ? "neutral" : "info";
@@ -12689,10 +12694,11 @@ ${GUEST_UI_LOOK_CSS}`;
     goal.append(headText);
     const charts = el2("div", { class: "goal-charts" });
     const progressMount = el2("div", { class: "progress-mount" });
+    const progress = taskProgress(tasks);
     mountProgress(progressMount, {
-      value: tasks.length ? done / tasks.length * 100 : 0,
+      value: progress.percent,
       tone: "success",
-      label: `${t("chart.progress")} · ${done}/${tasks.length}`
+      label: `${t("chart.progress")} · ${progress.done}/${progress.total}`
     });
     charts.append(progressMount, statesBar(state), activitySpark(state));
     goal.append(charts);
@@ -12722,11 +12728,10 @@ ${GUEST_UI_LOOK_CSS}`;
     plan.append(el2("h2", { textContent: state.tasks.length > 0 ? t("overview.tasks") : t("overview.plan") }));
     const taskList = state.tasks ?? [];
     if (taskList.length > 0) {
-      const done = taskList.filter((task) => task.status === "done").length;
-      const total = taskList.length;
-      const progress = el2("div", { class: "progress-row" });
-      progress.append(el2("span", { textContent: t("overview.progress", { done, total }) }), el2("span", { class: "progress-track" }, el2("span", { class: "progress-fill", attrs: { style: `width:${Math.round(done / total * 100)}%` } })));
-      plan.append(progress);
+      const planned = taskProgress(taskList);
+      const row = el2("div", { class: "progress-row" });
+      row.append(el2("span", { textContent: t("overview.progress", { done: planned.done, total: planned.total }) }), el2("span", { class: "progress-track" }, el2("span", { class: "progress-fill", attrs: { style: `width:${planned.percent}%` } })));
+      plan.append(row);
     }
     if (taskList.length > 0) {
       plan.append(taskRows(taskList));

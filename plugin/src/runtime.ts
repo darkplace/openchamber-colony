@@ -5,7 +5,7 @@ import { POST_FULL_MAX, POST_PREVIEW_CHARS, READ_DEFAULT_LIMIT, STATUS_POST_LIMI
 import { parseShots } from "../../shared/shots.ts";
 import { catalogFrom, formatModelRef, isValidModel, modelsUnset, normalizeModels, resolveWorkerModel, type ColonyModels, type ModelEntry, type ModelRef } from "../../shared/models.ts";
 import { QUEEN_AGENT, WORKER_AGENT, QUEEN_PERMISSIONS, WORKER_PERMISSIONS, ensureAgents } from "./agents.ts";
-import { ColonyStore } from "./store.ts";
+import { ColonyStore, isLiveColony } from "./store.ts";
 import { errorText } from "./bridge.ts";
 import { readSettings, resolve, scoreReport } from "../../shared/decision.ts";
 import { languageName } from "../../shared/language.ts";
@@ -1351,6 +1351,14 @@ export class ColonyRuntime {
       }
       retired += 1;
     }
+    // The queen's turn is the user's own session, so it is neither archived nor
+    // retired, but a turn that is still running when the colony closes keeps
+    // writing into it: measured, finish() interrupted every worker and left the
+    // queen running, and the run then looked reopened. Stop it before the agent
+    // goes back.
+    if (this.store.state.queen?.sessionID) {
+      await this.stopTurn(this.store.state.queen.sessionID);
+    }
     // The user's session goes back to what it was before it was bound.
     await this.restoreQueenAgent();
     await this.store.mutate((state) => {
@@ -1400,6 +1408,12 @@ export class ColonyRuntime {
     await this.store.reload();
     const state = this.store.state;
     if (!state) return;
+    // A closed colony is history. Turns keep ending after it closes, and the
+    // one below used to put the member back to "working": measured, the colony
+    // read done while its roster said someone was digging, and nothing was left
+    // to close it again. Every other write path already refuses a closed run;
+    // this one was the door left open.
+    if (!isLiveColony(state)) return;
     const member = this.store.memberBySession(state, sessionID);
     if (!member) return;
 
@@ -1725,8 +1739,12 @@ export class ColonyRuntime {
   }
 
   private async promptQueen(body: string, id?: string): Promise<void> {
-    if (!this.store.state?.queen) return;
-    await this.prompt(this.store.state.queen.sessionID, body, id);
+    const state = this.store.state;
+    if (!state?.queen) return;
+    // Same door: a late notification would wake the queen of a finished run and
+    // she would start answering into a colony the user already closed.
+    if (!isLiveColony(state)) return;
+    await this.prompt(state.queen.sessionID, body, id);
   }
 
   /**

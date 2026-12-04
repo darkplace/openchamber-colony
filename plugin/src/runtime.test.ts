@@ -264,7 +264,10 @@ describe("a retired worker stops working", () => {
 
     await rt.finish({ summary: "done", sessionID: "ses_queen", force: true });
 
-    expect(interrupted.sort()).toEqual(["ses_alpha", "ses_beta"]);
+    // The queen's own turn is interrupted too. It used to be left running
+    // because her session belongs to the user, and a turn in flight then kept
+    // writing into a colony that had already closed.
+    expect(interrupted.sort()).toEqual(["ses_alpha", "ses_beta", "ses_queen"]);
   });
 });
 
@@ -1125,5 +1128,103 @@ describe("accepting a report tells the queen it is over", () => {
     await rt.review({ taskID: "TASK-a1b2c3", decision: "rework" }, "ses_queen");
     expect(prompts.some((line) => line.startsWith("ses_alpha:") && line.includes("rework"))).toBe(true);
     expect(prompts.some((line) => line.includes("accepted"))).toBe(false);
+  });
+});
+
+describe("a closed colony stays closed when the run ends late", () => {
+  /** A colony closed with one worker that still has a turn in flight. */
+  const closed = async () => {
+    const dir = await tempDir();
+    const data = new Map<string, unknown>();
+    const prompts: string[] = [];
+    const ctx = {
+      storage: {
+        get: async (key: string) => data.get(key),
+        set: async (key: string, value: unknown) => void data.set(key, value),
+      },
+      session: {
+        prompt: async (input: { sessionID: string; text: string }) => { prompts.push(`${input.sessionID}: ${input.text}`); },
+        synthetic: async (input: { sessionID: string; text: string }) => { prompts.push(`${input.sessionID}: ${input.text}`); },
+        context: async () => [],
+        get: async (input: { sessionID: string }) => ({ id: input.sessionID, title: input.sessionID, activity: "idle", time: { idle: 1 } }),
+      },
+      model: { list: async () => [] },
+      permission: { hook: async () => undefined, assert: async () => undefined },
+    } as unknown as PluginContext;
+    const store = new ColonyStore(ctx, "project-1", dir);
+    const rt = new ColonyRuntime(ctx, store, true);
+    await store.ensure("Closed");
+    await store.mutate((state) => {
+      state.queen = { sessionID: "ses_queen", title: "Colony Queen" };
+      state.members["alpha"] = {
+        name: "alpha", role: "worker", sessionID: "ses_alpha", agent: "colony-worker",
+        status: "waiting", createdAt: Date.now(), updatedAt: Date.now(),
+      };
+      state.status = "done";
+    });
+    return { rt, store, prompts };
+  };
+
+  test("a turn that ends after the close does not put the worker back to working", async () => {
+    // Measured: the colony read done and its roster said a worker was digging,
+    // with nothing left to close it again. The report called it a late
+    // notification reopening a finished run.
+    const { rt, store } = await closed();
+    await rt.handleEvent({ type: "session.execution.started", properties: { sessionID: "ses_alpha" } } as never);
+    expect(store.state!.members.alpha.status).toBe("waiting");
+    expect(store.state!.status).toBe("done");
+  });
+
+  test("a late notice never wakes the queen of a finished run", async () => {
+    const { rt, store, prompts } = await closed();
+    await rt.handleEvent({ type: "session.execution.succeeded", properties: { sessionID: "ses_alpha" } } as never);
+    await rt.message({ to: "queen", text: "keep going" }).catch(() => null);
+    expect(prompts).toEqual([]);
+    expect(store.state!.status).toBe("done");
+  });
+});
+
+describe("closing a colony stops the queen too", () => {
+  test("her turn is interrupted, and her session is not archived", async () => {
+    // finish() interrupted every worker and left the queen running: her session
+    // is the user's own, so it is neither archived nor retired, and a turn in
+    // flight kept writing into a colony that had already closed.
+    const dir = await tempDir();
+    const data = new Map<string, unknown>();
+    const interrupted: string[] = [];
+    const archived: string[] = [];
+    const ctx = {
+      storage: {
+        get: async (key: string) => data.get(key),
+        set: async (key: string, value: unknown) => void data.set(key, value),
+      },
+      session: {
+        prompt: async () => {},
+        synthetic: async () => {},
+        context: async () => [],
+        get: async (input: { sessionID: string }) => ({ id: input.sessionID, title: input.sessionID, activity: "idle", time: { idle: 1 } }),
+        interrupt: async (input: { sessionID: string }) => { interrupted.push(input.sessionID); },
+        update: async (input: { sessionID: string; archived?: boolean }) => { if (input.archived) archived.push(input.sessionID); },
+        switchAgent: async () => {},
+      },
+      model: { list: async () => [] },
+      permission: { hook: async () => undefined, assert: async () => undefined },
+    } as unknown as PluginContext;
+    const store = new ColonyStore(ctx, "project-1", dir);
+    const rt = new ColonyRuntime(ctx, store, true);
+    await store.ensure("Closing");
+    await store.mutate((state) => {
+      state.queen = { sessionID: "ses_queen", title: "Colony Queen", previousAgent: "build" };
+      state.members["alpha"] = {
+        name: "alpha", role: "worker", sessionID: "ses_alpha", agent: "colony-worker",
+        status: "working", createdAt: Date.now(), updatedAt: Date.now(),
+      };
+    });
+    await rt.finish({ summary: "done", userInitiated: true, force: true });
+    expect(interrupted).toContain("ses_alpha");
+    expect(interrupted).toContain("ses_queen");
+    // The user keeps their session; only the workers are archived.
+    expect(archived).toContain("ses_alpha");
+    expect(archived).not.toContain("ses_queen");
   });
 });

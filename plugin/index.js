@@ -343,7 +343,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.3",
+        version: "0.1.4",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -755,6 +755,514 @@ function resolveWorkerModel(models, index, queen, override) {
   return override ?? workerModelFor(models, index) ?? models.queen ?? queen;
 }
 
+// plugin/src/store.ts
+import fs2 from "node:fs/promises";
+import path2 from "node:path";
+
+// plugin/src/storage-fit.ts
+var STORAGE_VALUE_MAX = 65536;
+var TRIM_RESERVE = 1024;
+var TRIM_NOTE_PREFIX = "[trimmed]";
+var bytesOf = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
+function fitToStorage(state, max = STORAGE_VALUE_MAX) {
+  if (bytesOf(state) <= max)
+    return { value: state, dropped: 0 };
+  const board = Array.isArray(state.board) ? state.board : [];
+  if (board.length === 0)
+    return { value: state, dropped: 0 };
+  const budget = max - TRIM_RESERVE;
+  let keep = board.length;
+  while (keep > 0) {
+    const candidate = { ...state, board: board.slice(board.length - keep) };
+    if (bytesOf(candidate) <= budget)
+      break;
+    keep -= 1;
+  }
+  const dropped = board.length - keep;
+  if (dropped === 0)
+    return { value: state, dropped: 0 };
+  const note = `${TRIM_NOTE_PREFIX} ${dropped} older post${dropped === 1 ? "" : "s"} dropped to keep the colony inside the host's storage limit.`;
+  const trimmed = {
+    ...state,
+    board: [...board.slice(board.length - keep), { seq: (state.seq ?? 0) + 1, ts: Date.now(), from: "system", kind: "system", text: note, mentions: [] }]
+  };
+  return { value: trimmed, dropped };
+}
+
+// shared/language.ts
+var LANGUAGE_NAMES = {
+  en: "English",
+  es: "Spanish",
+  de: "German",
+  fr: "French",
+  nl: "Dutch",
+  pl: "Polish",
+  "pt-BR": "Brazilian Portuguese",
+  tr: "Turkish",
+  uk: "Ukrainian",
+  ja: "Japanese",
+  ko: "Korean",
+  "zh-CN": "Simplified Chinese",
+  "zh-TW": "Traditional Chinese",
+  ar: "Arabic",
+  he: "Hebrew"
+};
+var COLONY_LANGUAGES = Object.keys(LANGUAGE_NAMES);
+function normalizeLanguage(value) {
+  if (typeof value !== "string" || !value.trim())
+    return "en";
+  const raw = value.trim();
+  if (Object.hasOwn(LANGUAGE_NAMES, raw))
+    return raw;
+  const normalized = raw.toLowerCase().replace(/_/g, "-");
+  const script = normalized === "zh-hans" ? "zh-cn" : normalized === "zh-hant" ? "zh-tw" : "";
+  if (script)
+    return Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === script) ?? "en";
+  const exact = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === normalized);
+  if (exact)
+    return exact;
+  const prefixed = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase().startsWith(`${normalized}-`));
+  if (prefixed)
+    return prefixed;
+  const base = normalized.split("-")[0];
+  const baseMatch = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === base);
+  return baseMatch ?? "en";
+}
+function languageName(language) {
+  return LANGUAGE_NAMES[normalizeLanguage(language)] ?? "English";
+}
+
+// plugin/src/store.ts
+var BOARD_MAX = 200;
+var TEXT_MAX = 4000;
+var queues = new Map;
+function enqueue(key, task) {
+  const previous = queues.get(key) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  queues.set(key, next.catch(() => {
+    return;
+  }));
+  return next;
+}
+function activeKey(projectID) {
+  return `colony/${projectID}/active`;
+}
+function modelsKey(projectID) {
+  return `colony/${projectID}/models`;
+}
+function modelsFilePath(projectDir) {
+  return path2.join(projectDir, ".openchamber", "colony.json");
+}
+function fromFile(raw) {
+  if (!raw || typeof raw !== "object")
+    return null;
+  const models = raw.models;
+  if (!models || typeof models !== "object")
+    return null;
+  const rotation = Array.isArray(models.rotation) ? models.rotation.map((item) => parseModelRef(item)).filter((item) => Boolean(item)).slice(0, 8) : [];
+  const queen = parseModelRef(models.queen);
+  const worker = parseModelRef(models.worker);
+  if (!queen && !worker && rotation.length === 0)
+    return null;
+  return { queen, worker, rotation };
+}
+function toFile(models, keep = {}) {
+  return {
+    ...keep,
+    version: 1,
+    models: {
+      ...models.queen ? { queen: `${models.queen.providerID}/${models.queen.modelID}${models.queen.variant ? `#${models.queen.variant}` : ""}` } : {},
+      ...models.worker ? { worker: `${models.worker.providerID}/${models.worker.modelID}${models.worker.variant ? `#${models.worker.variant}` : ""}` } : {},
+      rotation: models.rotation.map((item) => `${item.providerID}/${item.modelID}${item.variant ? `#${item.variant}` : ""}`)
+    }
+  };
+}
+function stateKey(projectID, colonyID) {
+  return `colony/${projectID}/${colonyID}/state`;
+}
+function isState(value) {
+  if (!value || typeof value !== "object")
+    return false;
+  const state = value;
+  const version = value.version;
+  return (version === 1 || version === 2) && typeof state.id === "string" && typeof state.projectID === "string" && typeof state.projectDir === "string" && typeof state.title === "string" && typeof state.createdAt === "number" && typeof state.updatedAt === "number" && (state.status === "active" || state.status === "done") && (state.queen === null || typeof state.queen === "object" && typeof state.queen.sessionID === "string") && Boolean(state.members) && typeof state.members === "object" && Array.isArray(state.board) && Boolean(state.plan) && typeof state.plan === "object" && Array.isArray(state.plan.steps) && typeof state.seq === "number";
+}
+function normalizeState(state) {
+  return {
+    ...state,
+    version: 2,
+    tasks: Array.isArray(state.tasks) ? state.tasks : [],
+    usage: state.usage && typeof state.usage === "object" ? state.usage : {}
+  };
+}
+function trimText(text) {
+  const clean = String(text ?? "").replace(/\u0000/g, "").trim();
+  return clean.length > TEXT_MAX ? `${clean.slice(0, TEXT_MAX - 1)}…` : clean;
+}
+function isLiveColony(state) {
+  return state !== null && state.status !== "done";
+}
+function parseMentions(text) {
+  const found = new Set;
+  for (const match of text.matchAll(/(?:^|[^\w@])@([a-z][a-z0-9-]{0,23})\b/gi)) {
+    found.add(match[1].toLowerCase());
+  }
+  return [...found];
+}
+function newColonyId() {
+  return `colony-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+class ColonyStore {
+  ctx;
+  projectID;
+  projectDir;
+  state = null;
+  constructor(ctx, projectID, projectDir) {
+    this.ctx = ctx;
+    this.projectID = projectID;
+    this.projectDir = projectDir;
+  }
+  async init() {
+    const active = await this.ctx.storage.get(activeKey(this.projectID));
+    if (typeof active !== "string") {
+      this.state = null;
+      return;
+    }
+    const raw = await this.ctx.storage.get(stateKey(this.projectID, active));
+    this.state = isState(raw) ? normalizeState(raw) : null;
+  }
+  async reload() {
+    await this.init();
+  }
+  async models() {
+    const stored = normalizeModels(await this.ctx.storage.get(modelsKey(this.projectID)));
+    const file = await this.readModelsFile();
+    if (file)
+      return file;
+    return stored;
+  }
+  async saveModels(models) {
+    const next = { ...normalizeModels(models), version: 1, updatedAt: Date.now() };
+    await this.ctx.storage.set(modelsKey(this.projectID), next);
+    await this.writeModelsFile(next);
+    return next;
+  }
+  async language() {
+    try {
+      const raw = JSON.parse(await fs2.readFile(modelsFilePath(this.projectDir), "utf8"));
+      return normalizeLanguage(raw.language);
+    } catch {
+      return "en";
+    }
+  }
+  async decisionEnabled() {
+    try {
+      const raw = JSON.parse(await fs2.readFile(modelsFilePath(this.projectDir), "utf8"));
+      return raw.decision?.enabled === true;
+    } catch {
+      return false;
+    }
+  }
+  async readModelsFile() {
+    try {
+      const raw = JSON.parse(await fs2.readFile(modelsFilePath(this.projectDir), "utf8"));
+      return fromFile(raw);
+    } catch {
+      return null;
+    }
+  }
+  async writeModelsFile(models) {
+    try {
+      const file = modelsFilePath(this.projectDir);
+      await fs2.mkdir(path2.dirname(file), { recursive: true });
+      let keep = {};
+      try {
+        keep = JSON.parse(await fs2.readFile(file, "utf8"));
+      } catch {
+        keep = {};
+      }
+      await fs2.writeFile(file, `${JSON.stringify(toFile(models, keep), null, 2)}
+`, "utf8");
+    } catch (error) {
+      console.error("[colony] could not write .openchamber/colony.json", error);
+    }
+  }
+  pruned = null;
+  async pruneStates(keep = 3) {
+    if (!this.state)
+      return;
+    if (this.pruned === this.state.id)
+      return;
+    this.pruned = this.state.id;
+    const prefix = `colony/${this.projectID}/`;
+    try {
+      const found = await this.ctx.storage.scan({ prefix, limit: 200 });
+      const states = found.entries.filter((entry) => entry.key.endsWith("/state")).map((entry) => entry.key).filter((key) => key !== stateKey(this.projectID, this.state.id)).sort();
+      const stale = states.slice(0, Math.max(0, states.length - keep));
+      for (const key of stale)
+        await this.ctx.storage.remove(key);
+    } catch (error) {
+      console.error("[colony] could not prune old colonies", error);
+    }
+  }
+  async save() {
+    if (!this.state)
+      return;
+    const fitted = fitToStorage(this.state);
+    if (fitted.dropped > 0) {
+      this.state = fitted.value;
+    }
+    await this.ctx.storage.set(stateKey(this.projectID, this.state.id), this.state);
+    await this.ctx.storage.set(activeKey(this.projectID), this.state.id);
+    await this.pruneStates();
+  }
+  async mutate(fn) {
+    return enqueue(this.projectID, async () => {
+      await this.reload();
+      if (!this.state)
+        throw new Error("No active colony. Start one first.");
+      const before = JSON.stringify(this.state, (key, value) => key === "usage" ? undefined : value);
+      const result = await fn(this.state);
+      if (this.state.board.length > BOARD_MAX) {
+        this.state.board = this.state.board.slice(-BOARD_MAX);
+      }
+      if (JSON.stringify(this.state, (key, value) => key === "usage" ? undefined : value) === before)
+        return result;
+      this.state.updatedAt = Date.now();
+      await this.save();
+      return result;
+    });
+  }
+  async ensure(title, goal) {
+    return enqueue(this.projectID, async () => {
+      await this.reload();
+      if (this.state)
+        return this.state;
+      const now = Date.now();
+      const id = newColonyId();
+      const plan = { goal: goal?.trim() || undefined, steps: [], updatedAt: now };
+      const state = {
+        version: 2,
+        id,
+        projectID: this.projectID,
+        projectDir: this.projectDir,
+        title: title.trim() || "Colony",
+        createdAt: now,
+        updatedAt: now,
+        status: "active",
+        queen: null,
+        members: {},
+        board: [],
+        plan,
+        tasks: [],
+        seq: 0
+      };
+      this.state = state;
+      await this.save();
+      return state;
+    });
+  }
+  async clear() {
+    await enqueue(this.projectID, async () => {
+      await this.ctx.storage.remove(activeKey(this.projectID));
+      this.state = null;
+    });
+  }
+  addPost(state, from, kind, text) {
+    const clean = trimText(text);
+    const mentions = parseMentions(clean);
+    const post = {
+      seq: ++state.seq,
+      ts: Date.now(),
+      from,
+      kind,
+      text: clean,
+      mentions
+    };
+    state.board.push(post);
+    if (state.board.length > BOARD_MAX)
+      state.board = state.board.slice(-BOARD_MAX);
+    state.updatedAt = post.ts;
+    return post;
+  }
+  member(state, name) {
+    return state.members[name.toLowerCase()];
+  }
+  memberBySession(state, sessionID) {
+    return Object.values(state.members).find((member) => member.sessionID === sessionID);
+  }
+  roleOf(state, sessionID) {
+    if (state.queen?.sessionID === sessionID)
+      return "queen";
+    return this.memberBySession(state, sessionID) ?? null;
+  }
+  async snapshot(bridge) {
+    await this.reload();
+    if (!this.state) {
+      const empty = {
+        version: 2,
+        id: "",
+        projectID: this.projectID,
+        projectDir: this.projectDir,
+        title: "Colony",
+        createdAt: 0,
+        updatedAt: 0,
+        status: "active",
+        queen: null,
+        members: {},
+        board: [],
+        plan: { steps: [] },
+        tasks: [],
+        seq: 0
+      };
+      return { ...empty, counts: emptyCounts(), bridge, models: await this.models() };
+    }
+    const copy = JSON.parse(JSON.stringify(this.state));
+    const models = await this.models();
+    return { ...copy, counts: countsOf(copy), bridge, models };
+  }
+  async refresh() {
+    if (!this.state)
+      return;
+    const sessions = [];
+    if (this.state.queen)
+      sessions.push({ key: "queen", sessionID: this.state.queen.sessionID });
+    for (const member of Object.values(this.state.members)) {
+      sessions.push({ key: member.name, sessionID: member.sessionID });
+    }
+    const infos = new Map;
+    const usage = {};
+    await Promise.all(sessions.map(async ({ sessionID }) => {
+      try {
+        const info = await this.ctx.session.get({ sessionID });
+        infos.set(sessionID, info);
+        usage[sessionID] = { cost: info.cost, tokens: info.tokens };
+      } catch {
+        infos.set(sessionID, null);
+      }
+    }));
+    const snapshotUsage = usage;
+    await this.mutate((state) => {
+      state.usage = snapshotUsage;
+      for (const { key, sessionID } of sessions) {
+        const info = infos.get(sessionID);
+        if (key === "queen") {
+          if (!info && state.queen)
+            state.queen = { ...state.queen };
+          continue;
+        }
+        const member = state.members[key];
+        if (!member)
+          continue;
+        if (!info) {
+          if (member.status !== "retired") {
+            member.status = "stopped";
+            member.updatedAt = Date.now();
+          }
+          reconcileTask(state, member, member.updatedAt);
+          continue;
+        }
+        member.worktree = info.location?.directory ?? member.worktree;
+        const modelID = info.model?.modelID ?? info.model?.id;
+        member.model = info.model?.providerID && modelID ? `${info.model.providerID}/${modelID}` : member.model;
+        const nextStatus = statusOf(info, member.status);
+        if (nextStatus !== member.status) {
+          member.status = nextStatus;
+          member.updatedAt = Date.now();
+        }
+        reconcileTask(state, member, member.updatedAt);
+      }
+    });
+  }
+  async lastAssistantText(sessionID) {
+    try {
+      const messages = await this.ctx.session.context({ sessionID });
+      const roleOf = (message) => message.info?.role ?? message.info?.type ?? message.type;
+      let olderThanCompaction = -1;
+      for (let i = 0;i < messages.length; i += 1) {
+        if (roleOf(messages[i]) === "compaction")
+          olderThanCompaction = i;
+      }
+      for (let i = messages.length - 1;i >= 0; i -= 1) {
+        const message = messages[i];
+        const role = roleOf(message);
+        if (olderThanCompaction >= 0 && i >= olderThanCompaction)
+          continue;
+        if (role === "compaction")
+          continue;
+        if (role !== "assistant")
+          continue;
+        const parts = message.parts ?? message.content ?? [];
+        const text = parts.filter((part) => part.type === "text" && typeof part.text === "string").map((part) => part.text ?? "").join(`
+`).trim();
+        if (text)
+          return text;
+      }
+    } catch {}
+    return null;
+  }
+}
+function statusOf(info, fallback) {
+  if (info.outcome === "failed")
+    return "failed";
+  if (info.time?.archived)
+    return "retired";
+  if (info.activity === "running")
+    return "working";
+  const busy = info.time?.busy ?? 0;
+  const idle = info.time?.idle ?? 0;
+  if (busy > 0 && busy > idle)
+    return "working";
+  if (info.activity === "idle" || idle > 0)
+    return "waiting";
+  return fallback;
+}
+var SETTLED = ["waiting", "stopped", "retired", "failed"];
+function reconcileTask(state, member, at) {
+  if (!SETTLED.includes(member.status) || !member.taskID)
+    return;
+  if (member.lastTurnAt === undefined)
+    return;
+  const task = state.tasks.find((item) => item.id === member.taskID);
+  if (!task || task.status !== "doing")
+    return;
+  const reportedAt = member.lastReportAt ?? 0;
+  const report = reportedAt >= task.updatedAt ? member.lastReport?.trim() : undefined;
+  state.tasks = state.tasks.map((item) => {
+    if (item.id !== task.id)
+      return item;
+    if (report) {
+      return {
+        ...item,
+        status: "review",
+        report: { outcome: "completed", summary: report, files: [], tests: [], at },
+        reportedAt: at,
+        updatedAt: at
+      };
+    }
+    return {
+      ...item,
+      status: "cancelled",
+      reviewNote: `@${member.name} finished without a report (${member.status})`,
+      updatedAt: at
+    };
+  });
+}
+function countsOf(state) {
+  const members = Object.values(state.members);
+  return {
+    members: members.length,
+    active: members.filter((member) => member.status === "working" || member.status === "starting").length,
+    waiting: members.filter((member) => member.status === "waiting").length,
+    retired: members.filter((member) => member.status === "retired").length,
+    posts: state.board.length
+  };
+}
+function emptyCounts() {
+  return { members: 0, active: 0, waiting: 0, retired: 0, posts: 0 };
+}
+
 // shared/jev.ts
 function jevEndpoint(provider) {
   const base = provider.url.replace(/\/+$/, "");
@@ -855,18 +1363,18 @@ function readDecision(answers) {
 }
 
 // shared/openchamber-jev.ts
-import fs3 from "node:fs";
-import path3 from "node:path";
+import fs4 from "node:fs";
+import path4 from "node:path";
 
 // shared/credentials.ts
-import fs2 from "node:fs";
+import fs3 from "node:fs";
 import os2 from "node:os";
-import path2 from "node:path";
+import path3 from "node:path";
 function opencodeDataDir() {
   const configured = (process.env.OPENCODE_DATA_DIR ?? "").trim();
   if (configured)
     return configured;
-  return path2.join(os2.homedir(), ".local", "share", "opencode");
+  return path3.join(os2.homedir(), ".local", "share", "opencode");
 }
 function loadSqlite() {
   try {
@@ -920,7 +1428,7 @@ function projectCredential(raw) {
   return null;
 }
 function readCredentialsFromDb(file) {
-  if (!fs2.existsSync(file))
+  if (!fs3.existsSync(file))
     return null;
   const sqlite = loadSqlite();
   if (!sqlite)
@@ -950,7 +1458,7 @@ function readCredentialsFromDb(file) {
 }
 function readLegacyAuthFile(file) {
   try {
-    const text = fs2.readFileSync(file, "utf8").trim();
+    const text = fs3.readFileSync(file, "utf8").trim();
     if (!text)
       return {};
     const parsed = JSON.parse(text);
@@ -967,11 +1475,11 @@ function readLegacyAuthFile(file) {
 }
 function readOpencodeCredentials() {
   const dir = opencodeDataDir();
-  const dbFile = path2.join(dir, (process.env.OPENCODE_DB ?? "").trim() || "opencode.db");
+  const dbFile = path3.join(dir, (process.env.OPENCODE_DB ?? "").trim() || "opencode.db");
   const fromDb = readCredentialsFromDb(dbFile);
   if (fromDb)
     return fromDb;
-  return readLegacyAuthFile(path2.join(dir, "auth.json")) ?? {};
+  return readLegacyAuthFile(path3.join(dir, "auth.json")) ?? {};
 }
 function providerKey(providerId) {
   const credentials = readOpencodeCredentials();
@@ -1029,11 +1537,11 @@ function openchamberDataDir() {
   const configured = (process.env.OPENCHAMBER_DATA_DIR ?? "").trim();
   if (configured)
     return configured;
-  return path3.join(process.env.HOME ?? "", ".config", "openchamber");
+  return path4.join(process.env.HOME ?? "", ".config", "openchamber");
 }
 function readJson(file) {
   try {
-    const text = fs3.readFileSync(file, "utf8").trim();
+    const text = fs4.readFileSync(file, "utf8").trim();
     if (!text)
       return null;
     const parsed = JSON.parse(text);
@@ -1043,13 +1551,13 @@ function readJson(file) {
   }
 }
 function configuredSource(dir) {
-  const raw = readJson(path3.join(dir, "classification.json"));
+  const raw = readJson(path4.join(dir, "classification.json"));
   const source = typeof raw?.source === "string" ? raw.source.trim() : "";
   return OPENCHAMBER_SOURCES.includes(source) ? source : null;
 }
 function typesafeKey(dir) {
   for (const name of ["routing-auth.json", "classification-auth.json"]) {
-    const raw = readJson(path3.join(dir, name));
+    const raw = readJson(path4.join(dir, name));
     const value = typeof raw?.token === "string" ? raw.token : typeof raw?.key === "string" ? raw.key : "";
     if (value.trim())
       return value.trim();
@@ -1057,7 +1565,7 @@ function typesafeKey(dir) {
   return null;
 }
 function customEndpoint(dir) {
-  const raw = readJson(path3.join(dir, "classifier-endpoint.json"));
+  const raw = readJson(path4.join(dir, "classifier-endpoint.json"));
   if (!raw || typeof raw.url !== "string")
     return null;
   const base = normalizeCustomEndpoint(raw.url);
@@ -1101,7 +1609,7 @@ function resolveOpenChamber() {
     return { provider: TYPESAFE_JEV, source: effective, selected, key: ownTypesafe, reason: null };
   }
   if (effective === "custom" && custom) {
-    const raw = readJson(path3.join(dir, "classifier-endpoint.json"));
+    const raw = readJson(path4.join(dir, "classifier-endpoint.json"));
     const key = raw && typeof raw.key === "string" && raw.key.trim() ? raw.key.trim() : null;
     return { provider: custom, source: effective, selected, key, reason: null };
   }
@@ -1191,49 +1699,6 @@ async function scoreReport(resolved, input, fetchImpl = fetch) {
   if (!result.ok)
     return { error: result.error };
   return { decision: readDecision(result.answers), model: result.model };
-}
-
-// shared/language.ts
-var LANGUAGE_NAMES = {
-  en: "English",
-  es: "Spanish",
-  de: "German",
-  fr: "French",
-  nl: "Dutch",
-  pl: "Polish",
-  "pt-BR": "Brazilian Portuguese",
-  tr: "Turkish",
-  uk: "Ukrainian",
-  ja: "Japanese",
-  ko: "Korean",
-  "zh-CN": "Simplified Chinese",
-  "zh-TW": "Traditional Chinese",
-  ar: "Arabic",
-  he: "Hebrew"
-};
-var COLONY_LANGUAGES = Object.keys(LANGUAGE_NAMES);
-function normalizeLanguage(value) {
-  if (typeof value !== "string" || !value.trim())
-    return "en";
-  const raw = value.trim();
-  if (Object.hasOwn(LANGUAGE_NAMES, raw))
-    return raw;
-  const normalized = raw.toLowerCase().replace(/_/g, "-");
-  const script = normalized === "zh-hans" ? "zh-cn" : normalized === "zh-hant" ? "zh-tw" : "";
-  if (script)
-    return Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === script) ?? "en";
-  const exact = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === normalized);
-  if (exact)
-    return exact;
-  const prefixed = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase().startsWith(`${normalized}-`));
-  if (prefixed)
-    return prefixed;
-  const base = normalized.split("-")[0];
-  const baseMatch = Object.keys(LANGUAGE_NAMES).find((tag) => tag.toLowerCase() === base);
-  return baseMatch ?? "en";
-}
-function languageName(language) {
-  return LANGUAGE_NAMES[normalizeLanguage(language)] ?? "English";
 }
 
 // plugin/src/runtime.ts
@@ -2299,6 +2764,9 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       } catch {}
       retired += 1;
     }
+    if (this.store.state.queen?.sessionID) {
+      await this.stopTurn(this.store.state.queen.sessionID);
+    }
     await this.restoreQueenAgent();
     await this.store.mutate((state) => {
       const at = Date.now();
@@ -2351,6 +2819,8 @@ Ask the user in this session — you are the only one who can. Do not leave it o
     await this.store.reload();
     const state = this.store.state;
     if (!state)
+      return;
+    if (!isLiveColony(state))
       return;
     const member = this.store.memberBySession(state, sessionID);
     if (!member)
@@ -2639,9 +3109,12 @@ Ask the user in this session — you are the only one who can. Do not leave it o
     }
   }
   async promptQueen(body, id) {
-    if (!this.store.state?.queen)
+    const state = this.store.state;
+    if (!state?.queen)
       return;
-    await this.prompt(this.store.state.queen.sessionID, body, id);
+    if (!isLiveColony(state))
+      return;
+    await this.prompt(state.queen.sessionID, body, id);
   }
   async notify(sessionID, text, description, key) {
     if (this.isStopped)
@@ -2744,471 +3217,6 @@ function eventSessionInfo(event) {
   if (typeof info.id !== "string" && typeof info.sessionID !== "string")
     return null;
   return info;
-}
-
-// plugin/src/store.ts
-import fs4 from "node:fs/promises";
-import path4 from "node:path";
-
-// plugin/src/storage-fit.ts
-var STORAGE_VALUE_MAX = 65536;
-var TRIM_RESERVE = 1024;
-var TRIM_NOTE_PREFIX = "[trimmed]";
-var bytesOf = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
-function fitToStorage(state, max = STORAGE_VALUE_MAX) {
-  if (bytesOf(state) <= max)
-    return { value: state, dropped: 0 };
-  const board = Array.isArray(state.board) ? state.board : [];
-  if (board.length === 0)
-    return { value: state, dropped: 0 };
-  const budget = max - TRIM_RESERVE;
-  let keep = board.length;
-  while (keep > 0) {
-    const candidate = { ...state, board: board.slice(board.length - keep) };
-    if (bytesOf(candidate) <= budget)
-      break;
-    keep -= 1;
-  }
-  const dropped = board.length - keep;
-  if (dropped === 0)
-    return { value: state, dropped: 0 };
-  const note = `${TRIM_NOTE_PREFIX} ${dropped} older post${dropped === 1 ? "" : "s"} dropped to keep the colony inside the host's storage limit.`;
-  const trimmed = {
-    ...state,
-    board: [...board.slice(board.length - keep), { seq: (state.seq ?? 0) + 1, ts: Date.now(), from: "system", kind: "system", text: note, mentions: [] }]
-  };
-  return { value: trimmed, dropped };
-}
-
-// plugin/src/store.ts
-var BOARD_MAX = 200;
-var TEXT_MAX = 4000;
-var queues = new Map;
-function enqueue(key, task) {
-  const previous = queues.get(key) ?? Promise.resolve();
-  const next = previous.then(task, task);
-  queues.set(key, next.catch(() => {
-    return;
-  }));
-  return next;
-}
-function activeKey(projectID) {
-  return `colony/${projectID}/active`;
-}
-function modelsKey(projectID) {
-  return `colony/${projectID}/models`;
-}
-function modelsFilePath(projectDir) {
-  return path4.join(projectDir, ".openchamber", "colony.json");
-}
-function fromFile(raw) {
-  if (!raw || typeof raw !== "object")
-    return null;
-  const models = raw.models;
-  if (!models || typeof models !== "object")
-    return null;
-  const rotation = Array.isArray(models.rotation) ? models.rotation.map((item) => parseModelRef(item)).filter((item) => Boolean(item)).slice(0, 8) : [];
-  const queen = parseModelRef(models.queen);
-  const worker = parseModelRef(models.worker);
-  if (!queen && !worker && rotation.length === 0)
-    return null;
-  return { queen, worker, rotation };
-}
-function toFile(models, keep = {}) {
-  return {
-    ...keep,
-    version: 1,
-    models: {
-      ...models.queen ? { queen: `${models.queen.providerID}/${models.queen.modelID}${models.queen.variant ? `#${models.queen.variant}` : ""}` } : {},
-      ...models.worker ? { worker: `${models.worker.providerID}/${models.worker.modelID}${models.worker.variant ? `#${models.worker.variant}` : ""}` } : {},
-      rotation: models.rotation.map((item) => `${item.providerID}/${item.modelID}${item.variant ? `#${item.variant}` : ""}`)
-    }
-  };
-}
-function stateKey(projectID, colonyID) {
-  return `colony/${projectID}/${colonyID}/state`;
-}
-function isState(value) {
-  if (!value || typeof value !== "object")
-    return false;
-  const state = value;
-  const version = value.version;
-  return (version === 1 || version === 2) && typeof state.id === "string" && typeof state.projectID === "string" && typeof state.projectDir === "string" && typeof state.title === "string" && typeof state.createdAt === "number" && typeof state.updatedAt === "number" && (state.status === "active" || state.status === "done") && (state.queen === null || typeof state.queen === "object" && typeof state.queen.sessionID === "string") && Boolean(state.members) && typeof state.members === "object" && Array.isArray(state.board) && Boolean(state.plan) && typeof state.plan === "object" && Array.isArray(state.plan.steps) && typeof state.seq === "number";
-}
-function normalizeState(state) {
-  return {
-    ...state,
-    version: 2,
-    tasks: Array.isArray(state.tasks) ? state.tasks : [],
-    usage: state.usage && typeof state.usage === "object" ? state.usage : {}
-  };
-}
-function trimText(text) {
-  const clean = String(text ?? "").replace(/\u0000/g, "").trim();
-  return clean.length > TEXT_MAX ? `${clean.slice(0, TEXT_MAX - 1)}…` : clean;
-}
-function isLiveColony(state) {
-  return state !== null && state.status !== "done";
-}
-function parseMentions(text) {
-  const found = new Set;
-  for (const match of text.matchAll(/(?:^|[^\w@])@([a-z][a-z0-9-]{0,23})\b/gi)) {
-    found.add(match[1].toLowerCase());
-  }
-  return [...found];
-}
-function newColonyId() {
-  return `colony-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-class ColonyStore {
-  ctx;
-  projectID;
-  projectDir;
-  state = null;
-  constructor(ctx, projectID, projectDir) {
-    this.ctx = ctx;
-    this.projectID = projectID;
-    this.projectDir = projectDir;
-  }
-  async init() {
-    const active = await this.ctx.storage.get(activeKey(this.projectID));
-    if (typeof active !== "string") {
-      this.state = null;
-      return;
-    }
-    const raw = await this.ctx.storage.get(stateKey(this.projectID, active));
-    this.state = isState(raw) ? normalizeState(raw) : null;
-  }
-  async reload() {
-    await this.init();
-  }
-  async models() {
-    const stored = normalizeModels(await this.ctx.storage.get(modelsKey(this.projectID)));
-    const file = await this.readModelsFile();
-    if (file)
-      return file;
-    return stored;
-  }
-  async saveModels(models) {
-    const next = { ...normalizeModels(models), version: 1, updatedAt: Date.now() };
-    await this.ctx.storage.set(modelsKey(this.projectID), next);
-    await this.writeModelsFile(next);
-    return next;
-  }
-  async language() {
-    try {
-      const raw = JSON.parse(await fs4.readFile(modelsFilePath(this.projectDir), "utf8"));
-      return normalizeLanguage(raw.language);
-    } catch {
-      return "en";
-    }
-  }
-  async decisionEnabled() {
-    try {
-      const raw = JSON.parse(await fs4.readFile(modelsFilePath(this.projectDir), "utf8"));
-      return raw.decision?.enabled === true;
-    } catch {
-      return false;
-    }
-  }
-  async readModelsFile() {
-    try {
-      const raw = JSON.parse(await fs4.readFile(modelsFilePath(this.projectDir), "utf8"));
-      return fromFile(raw);
-    } catch {
-      return null;
-    }
-  }
-  async writeModelsFile(models) {
-    try {
-      const file = modelsFilePath(this.projectDir);
-      await fs4.mkdir(path4.dirname(file), { recursive: true });
-      let keep = {};
-      try {
-        keep = JSON.parse(await fs4.readFile(file, "utf8"));
-      } catch {
-        keep = {};
-      }
-      await fs4.writeFile(file, `${JSON.stringify(toFile(models, keep), null, 2)}
-`, "utf8");
-    } catch (error) {
-      console.error("[colony] could not write .openchamber/colony.json", error);
-    }
-  }
-  pruned = null;
-  async pruneStates(keep = 3) {
-    if (!this.state)
-      return;
-    if (this.pruned === this.state.id)
-      return;
-    this.pruned = this.state.id;
-    const prefix = `colony/${this.projectID}/`;
-    try {
-      const found = await this.ctx.storage.scan({ prefix, limit: 200 });
-      const states = found.entries.filter((entry) => entry.key.endsWith("/state")).map((entry) => entry.key).filter((key) => key !== stateKey(this.projectID, this.state.id)).sort();
-      const stale = states.slice(0, Math.max(0, states.length - keep));
-      for (const key of stale)
-        await this.ctx.storage.remove(key);
-    } catch (error) {
-      console.error("[colony] could not prune old colonies", error);
-    }
-  }
-  async save() {
-    if (!this.state)
-      return;
-    const fitted = fitToStorage(this.state);
-    if (fitted.dropped > 0) {
-      this.state = fitted.value;
-    }
-    await this.ctx.storage.set(stateKey(this.projectID, this.state.id), this.state);
-    await this.ctx.storage.set(activeKey(this.projectID), this.state.id);
-    await this.pruneStates();
-  }
-  async mutate(fn) {
-    return enqueue(this.projectID, async () => {
-      await this.reload();
-      if (!this.state)
-        throw new Error("No active colony. Start one first.");
-      const before = JSON.stringify(this.state, (key, value) => key === "usage" ? undefined : value);
-      const result = await fn(this.state);
-      if (this.state.board.length > BOARD_MAX) {
-        this.state.board = this.state.board.slice(-BOARD_MAX);
-      }
-      if (JSON.stringify(this.state, (key, value) => key === "usage" ? undefined : value) === before)
-        return result;
-      this.state.updatedAt = Date.now();
-      await this.save();
-      return result;
-    });
-  }
-  async ensure(title, goal) {
-    return enqueue(this.projectID, async () => {
-      await this.reload();
-      if (this.state)
-        return this.state;
-      const now = Date.now();
-      const id = newColonyId();
-      const plan = { goal: goal?.trim() || undefined, steps: [], updatedAt: now };
-      const state = {
-        version: 2,
-        id,
-        projectID: this.projectID,
-        projectDir: this.projectDir,
-        title: title.trim() || "Colony",
-        createdAt: now,
-        updatedAt: now,
-        status: "active",
-        queen: null,
-        members: {},
-        board: [],
-        plan,
-        tasks: [],
-        seq: 0
-      };
-      this.state = state;
-      await this.save();
-      return state;
-    });
-  }
-  async clear() {
-    await enqueue(this.projectID, async () => {
-      await this.ctx.storage.remove(activeKey(this.projectID));
-      this.state = null;
-    });
-  }
-  addPost(state, from, kind, text) {
-    const clean = trimText(text);
-    const mentions = parseMentions(clean);
-    const post = {
-      seq: ++state.seq,
-      ts: Date.now(),
-      from,
-      kind,
-      text: clean,
-      mentions
-    };
-    state.board.push(post);
-    if (state.board.length > BOARD_MAX)
-      state.board = state.board.slice(-BOARD_MAX);
-    state.updatedAt = post.ts;
-    return post;
-  }
-  member(state, name) {
-    return state.members[name.toLowerCase()];
-  }
-  memberBySession(state, sessionID) {
-    return Object.values(state.members).find((member) => member.sessionID === sessionID);
-  }
-  roleOf(state, sessionID) {
-    if (state.queen?.sessionID === sessionID)
-      return "queen";
-    return this.memberBySession(state, sessionID) ?? null;
-  }
-  async snapshot(bridge) {
-    await this.reload();
-    if (!this.state) {
-      const empty = {
-        version: 2,
-        id: "",
-        projectID: this.projectID,
-        projectDir: this.projectDir,
-        title: "Colony",
-        createdAt: 0,
-        updatedAt: 0,
-        status: "active",
-        queen: null,
-        members: {},
-        board: [],
-        plan: { steps: [] },
-        tasks: [],
-        seq: 0
-      };
-      return { ...empty, counts: emptyCounts(), bridge, models: await this.models() };
-    }
-    const copy = JSON.parse(JSON.stringify(this.state));
-    const models = await this.models();
-    return { ...copy, counts: countsOf(copy), bridge, models };
-  }
-  async refresh() {
-    if (!this.state)
-      return;
-    const sessions = [];
-    if (this.state.queen)
-      sessions.push({ key: "queen", sessionID: this.state.queen.sessionID });
-    for (const member of Object.values(this.state.members)) {
-      sessions.push({ key: member.name, sessionID: member.sessionID });
-    }
-    const infos = new Map;
-    const usage = {};
-    await Promise.all(sessions.map(async ({ sessionID }) => {
-      try {
-        const info = await this.ctx.session.get({ sessionID });
-        infos.set(sessionID, info);
-        usage[sessionID] = { cost: info.cost, tokens: info.tokens };
-      } catch {
-        infos.set(sessionID, null);
-      }
-    }));
-    const snapshotUsage = usage;
-    await this.mutate((state) => {
-      state.usage = snapshotUsage;
-      for (const { key, sessionID } of sessions) {
-        const info = infos.get(sessionID);
-        if (key === "queen") {
-          if (!info && state.queen)
-            state.queen = { ...state.queen };
-          continue;
-        }
-        const member = state.members[key];
-        if (!member)
-          continue;
-        if (!info) {
-          if (member.status !== "retired") {
-            member.status = "stopped";
-            member.updatedAt = Date.now();
-          }
-          reconcileTask(state, member, member.updatedAt);
-          continue;
-        }
-        member.worktree = info.location?.directory ?? member.worktree;
-        const modelID = info.model?.modelID ?? info.model?.id;
-        member.model = info.model?.providerID && modelID ? `${info.model.providerID}/${modelID}` : member.model;
-        const nextStatus = statusOf(info, member.status);
-        if (nextStatus !== member.status) {
-          member.status = nextStatus;
-          member.updatedAt = Date.now();
-        }
-        reconcileTask(state, member, member.updatedAt);
-      }
-    });
-  }
-  async lastAssistantText(sessionID) {
-    try {
-      const messages = await this.ctx.session.context({ sessionID });
-      const roleOf = (message) => message.info?.role ?? message.info?.type ?? message.type;
-      let olderThanCompaction = -1;
-      for (let i = 0;i < messages.length; i += 1) {
-        if (roleOf(messages[i]) === "compaction")
-          olderThanCompaction = i;
-      }
-      for (let i = messages.length - 1;i >= 0; i -= 1) {
-        const message = messages[i];
-        const role = roleOf(message);
-        if (olderThanCompaction >= 0 && i >= olderThanCompaction)
-          continue;
-        if (role === "compaction")
-          continue;
-        if (role !== "assistant")
-          continue;
-        const parts = message.parts ?? message.content ?? [];
-        const text = parts.filter((part) => part.type === "text" && typeof part.text === "string").map((part) => part.text ?? "").join(`
-`).trim();
-        if (text)
-          return text;
-      }
-    } catch {}
-    return null;
-  }
-}
-function statusOf(info, fallback) {
-  if (info.outcome === "failed")
-    return "failed";
-  if (info.time?.archived)
-    return "retired";
-  if (info.activity === "running")
-    return "working";
-  const busy = info.time?.busy ?? 0;
-  const idle = info.time?.idle ?? 0;
-  if (busy > 0 && busy > idle)
-    return "working";
-  if (info.activity === "idle" || idle > 0)
-    return "waiting";
-  return fallback;
-}
-var SETTLED = ["waiting", "stopped", "retired", "failed"];
-function reconcileTask(state, member, at) {
-  if (!SETTLED.includes(member.status) || !member.taskID)
-    return;
-  if (member.lastTurnAt === undefined)
-    return;
-  const task = state.tasks.find((item) => item.id === member.taskID);
-  if (!task || task.status !== "doing")
-    return;
-  const reportedAt = member.lastReportAt ?? 0;
-  const report = reportedAt >= task.updatedAt ? member.lastReport?.trim() : undefined;
-  state.tasks = state.tasks.map((item) => {
-    if (item.id !== task.id)
-      return item;
-    if (report) {
-      return {
-        ...item,
-        status: "review",
-        report: { outcome: "completed", summary: report, files: [], tests: [], at },
-        reportedAt: at,
-        updatedAt: at
-      };
-    }
-    return {
-      ...item,
-      status: "cancelled",
-      reviewNote: `@${member.name} finished without a report (${member.status})`,
-      updatedAt: at
-    };
-  });
-}
-function countsOf(state) {
-  const members = Object.values(state.members);
-  return {
-    members: members.length,
-    active: members.filter((member) => member.status === "working" || member.status === "starting").length,
-    waiting: members.filter((member) => member.status === "waiting").length,
-    retired: members.filter((member) => member.status === "retired").length,
-    posts: state.board.length
-  };
-}
-function emptyCounts() {
-  return { members: 0, active: 0, waiting: 0, retired: 0, posts: 0 };
 }
 
 // plugin/src/queen-shell.ts
