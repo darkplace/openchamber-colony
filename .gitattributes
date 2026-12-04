@@ -1,0 +1,39 @@
+# A git install copies this repository and runs from that copy. It never builds
+# it, so the four bundles under panel/, status/, service/ and plugin/ are
+# versioned on purpose (see .gitignore and docs/packaging.md).
+#
+# `export-ignore` keeps the repository's own material out of that copy: a user
+# installs an extension, not a checkout with its ADRs, harness, tests and the
+# frames every sprite sheet was packed from. The same list as the zip.
+
+# Repository material
+# README images travel with the package: its markdown points at them.
+/scripts export-ignore
+/preview export-ignore
+/shared export-ignore
+/.github export-ignore
+/.upstream export-ignore
+/dist export-ignore
+/tmp export-ignore
+/bun.lock export-ignore
+/tsconfig.json export-ignore
+/plugin/DOCUMENTATION.md export-ignore
+
+# Sources: the bundles carry the code
+/panel/*.ts export-ignore
+/status/*.ts export-ignore
+/service/*.ts export-ignore
+/plugin/src export-ignore
+
+# Tests and build metadata
+*.test.ts export-ignore
+*.map export-ignore
+
+# Sprite sources: only the packed sheets ship
+/assets/ant/*/frame-*.png export-ignore
+/assets/ant/*/preview.png export-ignore
+/assets/ant/*/preview-3x.png export-ignore
+/assets/ant/*/anim.gif export-ignore
+/assets/ant/contact-sheet.png export-ignore
+/assets/ant/README.md export-ignore
+/assets/ant/*/README.md export-ignore

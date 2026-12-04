@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Colony status preview</title>
+    <link rel="stylesheet" href="../status/styles.css" />
+    <script>
+      // The host frame is 112px tall by manifest; this page reproduces it so the
+      // section can be looked at without installing the extension.
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.dataset.ocTheme =
+          new URLSearchParams(location.search).get('theme') || 'dark';
+      });
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="./status-main.js"></script>
+  </body>
+</html>

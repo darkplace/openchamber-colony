@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!--
+    Colony mark.
+
+    An amber hexagon, the shape a honeycomb cell and the colony's own glyph,
+    with an ant knocked out of it. Drawn once at 128 and used everywhere, so the
+    README, the rail and the favicon are the same shape.
+
+    The ant has three segments and four legs, bigger than the older header mark
+    so it stays an ant at 24px instead of becoming a smudge. Everything is one
+    path with `fill-rule="evenodd"`: the ant is a real hole, so the colour
+    behind it shows through and the mark works on light and dark.
+  -->
+  <path fill="#E8B74A" fill-rule="evenodd" d="
+    M64 6 114 35v58L64 122 14 93V35Z
+    M64 22a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Z
+    M64 44a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z
+    M64 63a11 11 0 1 0 0 22 11 11 0 0 0 0-22Z
+    M52 24 34 12l-3.4 3.9 18 12Z
+    M76 24 94 12l3.4 3.9-18 12Z
+    M52 50 28 42l-1.6 4.6 24 8Z
+    M76 50 100 42l1.6 4.6-24 8Z
+    M53 68 30 72l.6 4.2 23-4Z
+    M75 68 98 72l-.6 4.2-23-4Z
+    M53 86 34 98l2.6 4.4 19-12Z
+    M75 86 94 98l-2.6 4.4-19-12Z
+  "/>
+</svg>

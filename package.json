@@ -1,0 +1,115 @@
+{
+  "name": "@darkplace/openchamber-colony",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "An OpenChamber extension that runs a colony of agents: a queen that plans and reviews, workers with their own worktree, and a shared board.",
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "check": "bunx openchamber-guest-check",
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "preview": "bun run scripts/preview.ts",
+    "check:block": "bun run scripts/check-ui-block.ts",
+    "check:events": "bun run scripts/check-host-events.ts",
+    "package": "bun run scripts/package.ts"
+  },
+  "devDependencies": {
+    "@openchamber/sdk": "2.7.2",
+    "@types/node": "^24.0.0",
+    "bun-types": "^1.4.5",
+    "typescript": "^5.7.0"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.7.2"
+    },
+    "id": "colony",
+    "name": "Colony",
+    "icon": "panel/icon.svg",
+    "contributes": {
+      "panel": {
+        "entry": "panel/index.html"
+      },
+      "statusSection": {
+        "entry": "status/index.html",
+        "title": "Colony",
+        "height": 112,
+        "defaultExpanded": true,
+        "requiresProject": true
+      },
+      "skills": "skills",
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "keepRunning": true
+      },
+      "opencodePlugin": "plugin",
+      "sessionControl": {
+        "answers": true
+      },
+      "marks": true,
+      "sessionEvents": {
+        "events": [
+          "question-asked",
+          "turn-finished",
+          "turn-failed"
+        ]
+      },
+      "instructions": true,
+      "capabilities": [
+        "sessions"
+      ]
+    }
+  },
+  "dependencies": {
+    "gifenc": "^1.0.3"
+  },
+  "license": "MIT",
+  "keywords": [
+    "openchamber",
+    "openchamber-extension",
+    "opencode",
+    "opencode-plugin",
+    "antigravity",
+    "antigravity-swarm",
+    "swarm",
+    "colony",
+    "multi-agent",
+    "agents",
+    "ai-agents",
+    "agent-orchestration",
+    "orchestrator",
+    "queen",
+    "worktree",
+    "parallel-agents",
+    "developer-tools",
+    "typescript",
+    "bun"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/darkplace/openchamber-colony.git"
+  },
+  "homepage": "https://github.com/darkplace/openchamber-colony#readme",
+  "bugs": {
+    "url": "https://github.com/darkplace/openchamber-colony/issues"
+  },
+  "author": {
+    "name": "darkplace",
+    "url": "https://github.com/darkplace"
+  },
+  "files": [
+    "panel",
+    "status",
+    "service",
+    "plugin",
+    "skills",
+    "assets",
+    "package.json",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ]
+}

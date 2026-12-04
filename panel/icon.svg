@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <!--
+    The header mark, drawn for 18px.
+
+    The previous version was an outline hexagon with an outline ant inside it:
+    at 16px the six separate legs and the two antennae merged into a smudge.
+    This one is a solid hexagon with the ant knocked out as a hole, so the shape
+    survives when the whole mark is 18 pixels:
+
+      - three body segments, the head small and the abdomen largest;
+      - four legs, thick, angled out and down;
+      - two antennae, short and steep.
+
+    Everything is one path with `fill-rule="evenodd"`, so the ant is a true hole
+    in the hexagon and the theme's own colour shows through it.
+  -->
+  <path fill="currentColor" fill-rule="evenodd" d="
+    M16 1.6 28.5 8.8v14.4L16 30.4 3.5 23.2V8.8Z
+    M16 5.1a3.05 3.05 0 1 0 0 6.1 3.05 3.05 0 0 0 0-6.1Z
+    M16 12.4a2.45 2.45 0 1 0 0 4.9 2.45 2.45 0 0 0 0-4.9Z
+    M16 18.6a3.15 3.15 0 1 0 0 6.3 3.15 3.15 0 0 0 0-6.3Z
+    M13.9 7.1 10.9 4.6 10.2 5.5 13.2 8Z
+    M18.1 7.1 21.1 4.6 21.8 5.5 18.8 8Z
+    M13.2 13 9.4 11.2 9 12.2 12.8 14Z
+    M18.8 13 22.6 11.2 23 12.2 19.2 14Z
+    M13.1 17.2 9.2 17.9 9.4 19 13.3 18.3Z
+    M18.9 17.2 22.8 17.9 22.6 19 18.7 18.3Z
+    M13.6 21.4 10.6 24 9.9 23.1 12.9 20.5Z
+    M18.4 21.4 21.4 24 22.1 23.1 19.1 20.5Z
+  "/>
+</svg>

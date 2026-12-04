@@ -1,0 +1,31 @@
+node_modules/
+dist/
+.openchamber/
+*.log
+.DS_Store
+/tmp/
+bridge.json
+bridges/
+
+# The four bundles the host loads ARE versioned on purpose.
+#
+# A git install copies this repository and runs from that copy; it never builds
+# it. Ignoring the bundles shipped a package whose manifest named files that
+# were not there, and the extension could not start. `bun run build` output is
+# committed with the change that produced it, and `bun test` checks that the
+# bundles carry the same version as package.json.
+#
+# The preview harness is different: it exists only for development.
+preview/panel-main.js
+preview/kit-real.ts
+
+.upstream/
+results/
+
+# Working material, not part of the published project.
+/docs/
+/AGENTS.md
+
+# A mistyped `curl -o` once wrote a response file named -o here, with a
+# session cookie inside it. Never again.
+-o
