@@ -343,7 +343,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.2",
+        version: "0.1.3",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -2034,6 +2034,9 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       return nextTask;
     });
     this.changed();
+    if (decision === "accept") {
+      await this.notifyQueen(`${updated.id} accepted. The board has it as done; nothing is waiting on it.`, `Colony ${updated.id} accepted`, `task-accepted:${updated.id}`);
+    }
     if (decision === "rework" && updated.owner) {
       const member = this.store.state?.members[updated.owner];
       if (member && member.status !== "retired") {

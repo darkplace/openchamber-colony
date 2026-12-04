@@ -1069,3 +1069,61 @@ describe("a decision the user posts on the board", () => {
     expect(toQueen).toContain("SPEC.md is authoritative: change the test to 90m.");
   });
 });
+
+describe("accepting a report tells the queen it is over", () => {
+  /** A queen, a worker and a task sitting in review, ready to be accepted. */
+  const setup = async () => {
+    const dir = await tempDir();
+    const data = new Map<string, unknown>();
+    const prompts: string[] = [];
+    const ctx = {
+      storage: {
+        get: async (key: string) => data.get(key),
+        set: async (key: string, value: unknown) => data.set(key, value),
+      },
+      session: {
+        prompt: async (input: { sessionID: string; text: string }) => {
+          prompts.push(`${input.sessionID}: ${input.text}`);
+        },
+        context: async () => [],
+        get: async (input: { sessionID: string }) => ({ id: input.sessionID, title: input.sessionID, activity: "idle", time: { idle: 1 } }),
+      },
+      model: { list: async () => [] },
+      permission: { hook: async () => undefined, assert: async () => undefined },
+    } as unknown as PluginContext;
+    const store = new ColonyStore(ctx, "project-1", dir);
+    const rt = new ColonyRuntime(ctx, store, true);
+    await store.ensure("Test colony");
+    await store.mutate((state) => {
+      state.queen = { sessionID: "ses_queen", title: "Colony Queen" };
+      state.members["alpha"] = {
+        name: "alpha", role: "worker", sessionID: "ses_alpha", agent: "colony-worker",
+        status: "waiting", taskID: "TASK-a1b2c3", createdAt: Date.now(), updatedAt: Date.now(),
+      };
+      state.tasks.push({
+        id: "TASK-a1b2c3", title: "measure", description: "measure", status: "review", owner: "alpha",
+        createdBy: "queen", createdAt: Date.now(), updatedAt: Date.now(), reportedAt: Date.now(),
+        report: { outcome: "completed", summary: "Done.", files: [], tests: [], at: Date.now() },
+      });
+    });
+    return { rt, store, prompts };
+  };
+
+  test("accept wakes her, because nothing else told her the decision landed", async () => {
+    const { rt, store, prompts } = await setup();
+    const task = await rt.review({ taskID: "TASK-a1b2c3", decision: "accept" }, "ses_queen");
+    expect(task.status).toBe("done");
+    // Measured in a remote colony: the board read done while the queen still
+    // described the work as in progress, because the only wake was the one sent
+    // when the task ARRIVED in review.
+    expect(prompts.some((line) => line.startsWith("ses_queen:") && line.includes("TASK-a1b2c3"))).toBe(true);
+    expect(prompts.some((line) => line.includes("accepted"))).toBe(true);
+  });
+
+  test("rework still wakes the owner instead of the queen with a 'done' message", async () => {
+    const { rt, prompts } = await setup();
+    await rt.review({ taskID: "TASK-a1b2c3", decision: "rework" }, "ses_queen");
+    expect(prompts.some((line) => line.startsWith("ses_alpha:") && line.includes("rework"))).toBe(true);
+    expect(prompts.some((line) => line.includes("accepted"))).toBe(false);
+  });
+});

@@ -3767,6 +3767,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Wartet auf Sie",
     "queue.count": "{n} offen",
     "queue.clear": "Nichts offen",
+    "queue.more": "Den ganzen Bericht anzeigen",
+    "queue.files": "{n} Dateien",
+    "queue.tests": "{n} von {total} Tests bestehen",
     "queue.partial": "Teilweise: Teil der Aufgabe geliefert",
     "queue.failedNoReason": "Die Sitzung endete ohne Bericht.",
     "queue.resolve": "Fertig",
@@ -4083,6 +4086,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "En attente de vous",
     "queue.count": "{n} en attente",
     "queue.clear": "Rien en attente",
+    "queue.more": "Voir le rapport entier",
+    "queue.files": "{n} fichiers",
+    "queue.tests": "{n} tests sur {total} passent",
     "queue.partial": "Partiel : une partie de la tâche est livrée",
     "queue.failedNoReason": "La session s’est terminée sans rapport.",
     "queue.resolve": "Terminé",
@@ -4399,6 +4405,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Wacht op jou",
     "queue.count": "{n} item(s) in wachtrij",
     "queue.clear": "Er wacht niets",
+    "queue.more": "Het hele rapport tonen",
+    "queue.files": "{n} bestanden",
+    "queue.tests": "{n} van {total} tests slagen",
     "queue.partial": "Gedeeltelijk: een deel van de taak geleverd",
     "queue.failedNoReason": "De sessie eindigde zonder rapport.",
     "queue.resolve": "Klaar",
@@ -4715,6 +4724,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Esperando por você",
     "queue.count": "{n} item(ns) aguardando",
     "queue.clear": "Nada aguardando",
+    "queue.more": "Ver o relatório inteiro",
+    "queue.files": "{n} arquivos",
+    "queue.tests": "{n} de {total} testes passam",
     "queue.partial": "Parcial: parte da tarefa entregue",
     "queue.failedNoReason": "A sessão terminou sem relatório.",
     "queue.resolve": "Concluído",
@@ -5031,6 +5043,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "等你处理",
     "queue.count": "{n} 项待处理",
     "queue.clear": "没有待办",
+    "queue.more": "查看完整报告",
+    "queue.files": "{n} 个文件",
+    "queue.tests": "{total} 个测试中 {n} 个通过",
     "queue.partial": "部分完成：交付了任务的一部分",
     "queue.failedNoReason": "会话结束时没有报告。",
     "queue.resolve": "完成",
@@ -5347,6 +5362,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "等你處理",
     "queue.count": "{n} 項待處理",
     "queue.clear": "沒有待辦",
+    "queue.more": "查看完整報告",
+    "queue.files": "{n} 個檔案",
+    "queue.tests": "{total} 個測試中 {n} 個通過",
     "queue.partial": "部分完成：交付了任務的一部分",
     "queue.failedNoReason": "工作階段結束時沒有報告。",
     "queue.resolve": "完成",
@@ -5663,6 +5681,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Чекає на вас",
     "queue.count": "{n} позицій очікують",
     "queue.clear": "Нічого не очікує",
+    "queue.more": "Показати весь звіт",
+    "queue.files": "{n} файлів",
+    "queue.tests": "{n} з {total} тестів проходять",
     "queue.partial": "Частково: доставлено частину завдання",
     "queue.failedNoReason": "Сесія завершилася без звіту.",
     "queue.resolve": "Готово",
@@ -5979,6 +6000,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "당신의 결정 대기",
     "queue.count": "{n}개 대기 중",
     "queue.clear": "대기 항목 없음",
+    "queue.more": "전체 보고서 보기",
+    "queue.files": "파일 {n}개",
+    "queue.tests": "테스트 {total}개 중 {n}개 통과",
     "queue.partial": "부분 완료: 작업 일부를 전달했습니다",
     "queue.failedNoReason": "세션이 보고서 없이 종료되었습니다.",
     "queue.resolve": "완료",
@@ -6295,6 +6319,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Czeka na Ciebie",
     "queue.count": "{n} pozycji czeka",
     "queue.clear": "Nic nie czeka",
+    "queue.more": "Pokaż cały raport",
+    "queue.files": "{n} plików",
+    "queue.tests": "{n} z {total} testów przechodzi",
     "queue.partial": "Częściowo: dostarczono część zadania",
     "queue.failedNoReason": "Sesja zakończyła się bez raportu.",
     "queue.resolve": "Gotowe",
@@ -6611,6 +6638,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "あなたの判断待ち",
     "queue.count": "{n} 件が保留中",
     "queue.clear": "保留なし",
+    "queue.more": "レポート全体を表示",
+    "queue.files": "{n} ファイル",
+    "queue.tests": "{total} 件中 {n} 件のテストが成功",
     "queue.partial": "一部完了：タスクの一部を納品",
     "queue.failedNoReason": "セッションはレポートなしで終了しました。",
     "queue.resolve": "完了",
@@ -6927,6 +6957,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Sizi bekliyor",
     "queue.count": "{n} kalem bekliyor",
     "queue.clear": "Bekleyen yok",
+    "queue.more": "Raporun tamamını göster",
+    "queue.files": "{n} dosya",
+    "queue.tests": "{total} testten {n} tanesi geçti",
     "queue.partial": "Kısmi: görevin bir kısmı teslim edildi",
     "queue.failedNoReason": "Oturum raporsuz sonlandı.",
     "queue.resolve": "Tamamlandı",
@@ -7243,6 +7276,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "بانتظارك",
     "queue.count": "{n} عنصر في الانتظار",
     "queue.clear": "لا شيء ينتظر",
+    "queue.more": "عرض التقرير كاملاً",
+    "queue.files": "{n} ملفات",
+    "queue.tests": "{n} من {total} اختبارات ناجحة",
     "queue.partial": "جزئي: سُلّمت جزء من المهمة",
     "queue.failedNoReason": "انتهت الجلسة دون تقرير.",
     "queue.resolve": "تم",
@@ -7559,6 +7595,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "ממתינה לכם",
     "queue.count": "{n} פריטים ממתינים",
     "queue.clear": "שום דבר לא ממתין",
+    "queue.more": "הצג את הדוח המלא",
+    "queue.files": "{n} קבצים",
+    "queue.tests": "{n} מתוך {total} בדיקות עוברות",
     "queue.partial": "חלקי: נמסר חלק מהמשימה",
     "queue.failedNoReason": "ההפעלה הסתיימה בלי דוח.",
     "queue.resolve": "בוצע",
@@ -7880,6 +7919,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Waiting on you",
     "queue.count": "{n} item(s) waiting",
     "queue.clear": "Nothing is waiting",
+    "queue.more": "Show the whole report",
+    "queue.files": "{n} files",
+    "queue.tests": "{n} of {total} tests pass",
     "queue.partial": "Partial: delivered part of the task",
     "queue.failedNoReason": "The session ended without a report.",
     "queue.resolve": "Done",
@@ -8194,6 +8236,9 @@ ${GUEST_UI_LOOK_CSS}`;
     "queue.title": "Esperando por ti",
     "queue.count": "{n} elemento(s) en espera",
     "queue.clear": "Nada pendiente",
+    "queue.more": "Ver el informe entero",
+    "queue.files": "{n} archivos",
+    "queue.tests": "{n} de {total} pruebas pasan",
     "queue.partial": "Parcial: entregó parte de la tarea",
     "queue.failedNoReason": "La sesión terminó sin informe.",
     "queue.resolve": "Hecho",
@@ -8613,6 +8658,11 @@ ${GUEST_UI_LOOK_CSS}`;
     const members = Object.values(state.members).map((m) => `${m.name}:${m.status}:${m.taskID ?? ""}`).join("|");
     const tasks = (state.tasks ?? []).map((t) => `${t.id}:${t.status}:${t.report?.outcome ?? ""}`).join("|");
     const lastPost = state.board[state.board.length - 1];
+    const usage = Object.entries(state.usage ?? {}).map(([sessionID, entry]) => {
+      const tokens = entry?.tokens ?? {};
+      const cache = tokens.cache ?? {};
+      return `${sessionID}:${(entry?.cost ?? 0).toFixed(4)}:${tokens.input ?? 0}:${tokens.output ?? 0}:${cache.read ?? 0}:${cache.write ?? 0}`;
+    }).sort().join("|");
     return [
       phase,
       errorText,
@@ -8626,6 +8676,7 @@ ${GUEST_UI_LOOK_CSS}`;
       tasks,
       `${state.plan.title ?? ""}|${state.plan.line ?? ""}|${(state.plan.threads ?? []).length}`,
       JSON.stringify(state.models ?? null),
+      usage,
       pending
     ].join("~");
   }
@@ -10825,7 +10876,8 @@ ${GUEST_UI_LOOK_CSS}`;
       return;
     if (pollTimer)
       clearTimeout(pollTimer);
-    const delay = delayMs ?? (snapshot ? 60000 : Math.min(2000 * 2 ** Math.min(emptyPolls, 3), 15000));
+    const busy = Boolean(snapshot && (snapshot.counts.active > 0 || snapshot.counts.waiting > 0));
+    const delay = delayMs ?? (snapshot ? busy ? 5000 : 60000 : Math.min(2000 * 2 ** Math.min(emptyPolls, 3), 15000));
     pollTimer = setTimeout(() => {
       pollTimer = null;
       refresh();
@@ -11251,6 +11303,15 @@ ${GUEST_UI_LOOK_CSS}`;
           await refresh();
           toast("success", t("toast.acceptedAll", { n: covered.length }));
         });
+        return;
+      }
+      if (kind === "toggle-queue-text" && action.dataset.key) {
+        const key = action.dataset.key;
+        if (expanded.has(key))
+          expanded.delete(key);
+        else
+          expanded.add(key);
+        render();
         return;
       }
       if (kind === "review-task" && action.dataset.task && action.dataset.decision) {
@@ -12012,10 +12073,19 @@ ${GUEST_UI_LOOK_CSS}`;
     for (const task of state?.tasks ?? []) {
       if (task.status === "review" && task.report) {
         const blocked = task.report.outcome === "blocked";
+        const files = task.report.files?.length ?? 0;
+        const tests = task.report.tests?.length ?? 0;
+        const passed = (task.report.tests ?? []).filter((test) => test.result === "passed").length;
+        const facts = [
+          task.report.outcome,
+          files > 0 ? t("queue.files", { n: files }) : "",
+          tests > 0 ? t("queue.tests", { n: passed, total: tests }) : ""
+        ].filter(Boolean).join(" · ");
         out.push({
           key: `t:${task.id}`,
           kind: blocked ? "blocked" : "review",
           who: task.owner ?? "",
+          facts,
           text: task.report.summary,
           note: task.report.outcome === "partial" ? t("queue.partial") : undefined,
           taskID: task.id,
@@ -12059,7 +12129,17 @@ ${GUEST_UI_LOOK_CSS}`;
       const body = el2("div", { class: "queue-body" });
       if (item.who)
         body.append(el2("span", { class: "queue-who", textContent: `@${item.who}` }));
-      body.append(el2("p", { class: "queue-text", textContent: item.text, title: item.text }));
+      if (item.facts)
+        body.append(el2("p", { class: "queue-facts", textContent: item.facts }));
+      const shown = queueSummaryText(item.text, expanded.has(item.key));
+      body.append(el2("p", { class: "queue-text", textContent: shown, title: item.text }));
+      if (queueCanExpand(item.text, expanded.has(item.key))) {
+        body.append(kitButton(t("queue.more"), {
+          size: "xs",
+          variant: "ghost",
+          dataset: { action: "toggle-queue-text", key: item.key }
+        }));
+      }
       if (item.note)
         body.append(el2("p", { class: "queue-note", textContent: item.note }));
       row.append(body);
@@ -12068,6 +12148,18 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     section.append(list);
     view.append(section);
+  }
+  var expanded = new Set;
+  var QUEUE_TEXT_MAX = 240;
+  function queueSummaryText(text, open) {
+    if (open || text.length <= QUEUE_TEXT_MAX)
+      return text;
+    const cut = text.slice(0, QUEUE_TEXT_MAX);
+    const at = cut.lastIndexOf(" ");
+    return `${(at > QUEUE_TEXT_MAX * 0.6 ? cut.slice(0, at) : cut).trimEnd()}…`;
+  }
+  function queueCanExpand(text, open) {
+    return !open && text.length > QUEUE_TEXT_MAX;
   }
   function queueActions(item) {
     const actions = el2("div", { class: "queue-actions" });

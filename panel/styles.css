@@ -3819,12 +3819,26 @@ button.oc-sdk-btn[data-size="xs"],
   color: var(--oc-muted);
 }
 
+/* A report is body copy, not a headline. It used to be 600 weight with no
+   limit, so a two-thousand-character report filled the panel as one bold
+   paragraph and the reader still had to decide accept or rework from it. */
 .queue-text {
   margin: 0;
   font-size: 0.86rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 400;
+  line-height: 1.45;
   color: var(--oc-fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What the report claims, in the numbers a reader can check at a glance. */
+.queue-facts {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--oc-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .queue-note {

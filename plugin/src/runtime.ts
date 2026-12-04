@@ -1022,6 +1022,18 @@ export class ColonyRuntime {
       return nextTask;
     });
     this.changed();
+    // The queen was woken when the task ARRIVED in review, not when it left.
+    // On accept she was told nothing, so a queen who was waiting for that
+    // decision kept waiting on a turn that had already ended: measured, the
+    // task read done on the board while the queen still described it as in
+    // progress. Rework already prompts the owner; accept has to tell the queen.
+    if (decision === "accept") {
+      await this.notifyQueen(
+        `${updated.id} accepted. The board has it as done; nothing is waiting on it.`,
+        `Colony ${updated.id} accepted`,
+        `task-accepted:${updated.id}`,
+      );
+    }
     if (decision === "rework" && updated.owner) {
       const member = this.store.state?.members[updated.owner];
       if (member && member.status !== "retired") {

@@ -32,6 +32,20 @@ export function signatureOf(
     .join("|");
   const tasks = (state.tasks ?? []).map((t) => `${t.id}:${t.status}:${t.report?.outcome ?? ""}`).join("|");
   const lastPost = state.board[state.board.length - 1];
+  // Usage belongs here: the snapshot carries fresh cost and tokens on every
+  // read, but nothing else in this string moves while a turn runs, so the panel
+  // skipped the repaint and the reader kept the number from the first paint.
+  // Measured in a real colony: "0.00 · 0%" stayed on screen through a whole run.
+  // Rounded, because a repaint for a sub-cent difference is not a change a
+  // reader can see.
+  const usage = Object.entries(state.usage ?? {})
+    .map(([sessionID, entry]) => {
+      const tokens = entry?.tokens ?? {};
+      const cache = tokens.cache ?? {};
+      return `${sessionID}:${(entry?.cost ?? 0).toFixed(4)}:${tokens.input ?? 0}:${tokens.output ?? 0}:${cache.read ?? 0}:${cache.write ?? 0}`;
+    })
+    .sort()
+    .join("|");
   return [
     phase,
     errorText,
@@ -45,6 +59,7 @@ export function signatureOf(
     tasks,
     `${state.plan.title ?? ""}|${state.plan.line ?? ""}|${(state.plan.threads ?? []).length}`,
     JSON.stringify(state.models ?? null),
+    usage,
     pending,
   ].join("~");
 }

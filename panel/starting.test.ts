@@ -81,3 +81,29 @@ describe("every tab says what it will show while there is no colony", () => {
     expect(PANEL).not.toMatch(/overview: "empty\.tab/);
   });
 });
+
+describe("the overview keeps up with a colony that is spending money", () => {
+  test("it polls faster while there is work, and slowly when there is not", () => {
+    // A colony that runs costs money every second, and the overview shows that
+    // number. Once a minute made it read as frozen: measured in a remote
+    // colony, the line kept the first paint while the run spent tokens.
+    expect(PANEL).toMatch(/const busy = Boolean\(snapshot && \(snapshot\.counts\.active > 0 \|\| snapshot\.counts\.waiting > 0\)\)/);
+    expect(PANEL).toMatch(/busy \? 5_000 : 60_000/);
+  });
+});
+
+describe("a report in the queue is body copy, not a headline", () => {
+  test("it is clamped, with the full text one click away", () => {
+    // A verifier's report of ~2000 characters filled the panel as one bold
+    // paragraph, with only Accept and Rework under it.
+    expect(PANEL).toContain("QUEUE_TEXT_MAX");
+    expect(PANEL).toMatch(/queueSummaryText\(item\.text, expanded\.has\(item\.key\)\)/);
+    expect(PANEL).toContain('dataset: { action: "toggle-queue-text"');
+  });
+
+  test("the facts a reader checks are shown before the prose", () => {
+    expect(PANEL).toMatch(/queue\.files/);
+    expect(PANEL).toMatch(/queue\.tests/);
+    expect(PANEL).toMatch(/class: "queue-facts"/);
+  });
+});

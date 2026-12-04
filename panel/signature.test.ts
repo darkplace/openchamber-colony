@@ -76,3 +76,33 @@ describe("a project with no colony still moves when the phase does", () => {
       .not.toBe(signatureOf(null, [{ formId: "frm_1", at: 1 }], "ready", "", false));
   });
 });
+
+describe("the cost and the cache number move while a turn runs", () => {
+  // Measured in a real colony against a remote host: the overview read
+  // "0.00 · 0%" through an entire run. The snapshot carried the right numbers;
+  // the repaint guard did not include them, so the panel kept the first paint.
+  const base = (usage: Record<string, unknown>) => ({
+    version: 2, id: "c", projectID: "p", projectDir: "/p", title: "C",
+    createdAt: 1, updatedAt: 2, status: "active",
+    queen: { sessionID: "ses_q" }, members: {}, board: [], plan: { steps: [] },
+    tasks: [], seq: 0, counts: { members: 0, active: 0, waiting: 0, retired: 0, posts: 0 },
+    usage,
+  }) as unknown as import("../shared/types.ts").ColonySnapshot;
+
+  test("a new cost changes the signature", () => {
+    const before = signatureOf(base({ ses_q: { cost: 0, tokens: { input: 0 } } }), [], "ready", "", false);
+    const after = signatureOf(base({ ses_q: { cost: 0.42, tokens: { input: 100 } } }), [], "ready", "", false);
+    expect(after).not.toBe(before);
+  });
+
+  test("cache reads are part of it, since they change the percentage", () => {
+    const before = signatureOf(base({ ses_q: { cost: 0.42, tokens: { input: 100, cache: { read: 0 } } } }), [], "ready", "", false);
+    const after = signatureOf(base({ ses_q: { cost: 0.42, tokens: { input: 100, cache: { read: 900 } } } }), [], "ready", "", false);
+    expect(after).not.toBe(before);
+  });
+
+  test("two reads with the same numbers do not repaint", () => {
+    const one = base({ ses_q: { cost: 0.42, tokens: { input: 100, output: 5, cache: { read: 900 } } } });
+    expect(signatureOf(one, [], "ready", "", false)).toBe(signatureOf(one, [], "ready", "", false));
+  });
+});

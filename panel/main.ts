@@ -463,7 +463,15 @@ let pollStopped = false;
 function schedulePoll(delayMs?: number): void {
   if (pollStopped) return;
   if (pollTimer) clearTimeout(pollTimer);
-  const delay = delayMs ?? (snapshot ? 60_000 : Math.min(2_000 * 2 ** Math.min(emptyPolls, 3), 15_000));
+  // A colony that is working costs money every second, and the overview shows
+  // that number. Polling it once a minute made the figure read as frozen, and
+  // "frozen at the first paint" is exactly how it was reported from a remote
+  // host. The repaint guard keeps a tick that changes nothing cheap, so the
+  // shorter interval costs a request and no drawing.
+  const busy = Boolean(snapshot && (snapshot.counts.active > 0 || snapshot.counts.waiting > 0));
+  const delay = delayMs ?? (snapshot
+    ? busy ? 5_000 : 60_000
+    : Math.min(2_000 * 2 ** Math.min(emptyPolls, 3), 15_000));
   pollTimer = setTimeout(() => {
     pollTimer = null;
     void refresh();
@@ -1035,6 +1043,13 @@ function bindShell(): void {
         await refresh();
         toast("success", t("toast.acceptedAll", { n: covered.length }));
       });
+      return;
+    }
+    if (kind === "toggle-queue-text" && action.dataset.key) {
+      const key = action.dataset.key;
+      if (expanded.has(key)) expanded.delete(key);
+      else expanded.add(key);
+      render();
       return;
     }
     if (kind === "review-task" && action.dataset.task && action.dataset.decision) {
@@ -2097,6 +2112,8 @@ type QueueItem = {
   taskID?: string;
   sessionID?: string;
   at: number;
+  /** What the report claims, in the two numbers a reader can check. */
+  facts?: string;
 };
 
 /** Never print "[object Object]": a non-string report is a bug upstream. */
@@ -2123,10 +2140,22 @@ function queueOf(state: ColonySnapshot | null): QueueItem[] {
   for (const task of state?.tasks ?? []) {
     if (task.status === "review" && task.report) {
       const blocked = task.report.outcome === "blocked";
+      // A report can be a page of prose. The decision needs the shape of it:
+      // outcome, how many files and tests it names. The words stay reachable
+      // behind "show more" instead of arriving as one bold paragraph.
+      const files = task.report.files?.length ?? 0;
+      const tests = task.report.tests?.length ?? 0;
+      const passed = (task.report.tests ?? []).filter((test) => test.result === "passed").length;
+      const facts = [
+        task.report.outcome,
+        files > 0 ? t("queue.files", { n: files }) : "",
+        tests > 0 ? t("queue.tests", { n: passed, total: tests }) : "",
+      ].filter(Boolean).join(" · ");
       out.push({
         key: `t:${task.id}`,
         kind: blocked ? "blocked" : "review",
         who: task.owner ?? "",
+        facts,
         text: task.report.summary,
         note: task.report.outcome === "partial" ? t("queue.partial") : undefined,
         taskID: task.id,
@@ -2178,7 +2207,18 @@ function renderQueue(view: HTMLElement, state: ColonySnapshot | null): void {
     );
     const body = el("div", { class: "queue-body" });
     if (item.who) body.append(el("span", { class: "queue-who", textContent: `@${item.who}` }));
-    body.append(el("p", { class: "queue-text", textContent: item.text, title: item.text }));
+    if (item.facts) body.append(el("p", { class: "queue-facts", textContent: item.facts }));
+    const shown = queueSummaryText(item.text, expanded.has(item.key));
+    body.append(el("p", { class: "queue-text", textContent: shown, title: item.text }));
+    if (queueCanExpand(item.text, expanded.has(item.key))) {
+      body.append(
+        kitButton(t("queue.more"), {
+          size: "xs",
+          variant: "ghost",
+          dataset: { action: "toggle-queue-text", key: item.key },
+        }),
+      );
+    }
     if (item.note) body.append(el("p", { class: "queue-note", textContent: item.note }));
     row.append(body);
     row.append(queueActions(item));
@@ -2186,6 +2226,25 @@ function renderQueue(view: HTMLElement, state: ColonySnapshot | null): void {
   }
   section.append(list);
   view.append(section);
+}
+
+/** Which queue items have their full text open. */
+const expanded = new Set<string>();
+
+/** How much of a report the queue shows before the reader asks for more. */
+const QUEUE_TEXT_MAX = 240;
+
+function queueSummaryText(text: string, open: boolean): string {
+  if (open || text.length <= QUEUE_TEXT_MAX) return text;
+  // Cut at a word, not mid-token: a report about numbers is read by people who
+  // notice a broken word.
+  const cut = text.slice(0, QUEUE_TEXT_MAX);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > QUEUE_TEXT_MAX * 0.6 ? cut.slice(0, at) : cut).trimEnd()}…`;
+}
+
+function queueCanExpand(text: string, open: boolean): boolean {
+  return !open && text.length > QUEUE_TEXT_MAX;
 }
 
 /** The action for each kind, where it is, not in another tab. */
