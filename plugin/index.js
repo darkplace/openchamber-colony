@@ -346,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.2.2",
+        version: "0.2.3",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -596,9 +596,10 @@ function applyReport(task, report, at = Date.now()) {
     };
   }
   if ((task.status === "review" || task.status === "done") && task.report) {
+    const history = [...task.report.previous ?? [], task.report];
     return {
       ...task,
-      report: { ...report, at, previous: task.report },
+      report: { ...report, at, previous: history },
       reportedAt: at,
       updatedAt: at
     };
@@ -2707,6 +2708,7 @@ Ask the user in this session — you are the only one who can. Do not leave it o
     if (!name)
       throw new Error("member is required.");
     const member = await this.requireMember(name);
+    const dirty = member.worktree ? await uncommittedFiles(member.worktree) : [];
     await this.stopTurn(member.sessionID);
     try {
       await this.ctx.session.update({ sessionID: member.sessionID, archived: true });
@@ -2731,9 +2733,13 @@ Ask the user in this session — you are the only one who can. Do not leave it o
         task.reviewNote = "worker retired";
       }
       this.store.addPost(state, "system", "system", `[retire] @${name} archived`);
+      if (dirty.length > 0) {
+        const names = dirty.slice(0, 8).join(", ");
+        const more = dirty.length > 8 ? ` and ${dirty.length - 8} more` : "";
+        this.store.addPost(state, "system", "system", `[retire] @${name} left ${dirty.length} uncommitted file(s) in ${current.worktree ?? "its worktree"} (${names}${more}). They are not in any commit.`);
+      }
     });
     if (args.removeWorktree && member.worktree) {
-      const dirty = await uncommittedFiles(member.worktree);
       if (dirty.length > 0) {
         const names = dirty.slice(0, 8).join(", ");
         const more = dirty.length > 8 ? ` and ${dirty.length - 8} more` : "";

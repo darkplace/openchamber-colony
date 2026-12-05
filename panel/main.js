@@ -8726,6 +8726,51 @@ ${GUEST_UI_LOOK_CSS}`;
     ].join("~");
   }
 
+  // panel/queue.ts
+  function queueOf(state, questions, words) {
+    const out = [];
+    for (const question of questions) {
+      const field = question.fields[0];
+      out.push({
+        key: `q:${question.formId}`,
+        kind: "question",
+        who: "",
+        text: field?.title || question.title || words.untitled,
+        note: field?.description ?? undefined,
+        formID: question.formId,
+        sessionID: question.sessionId,
+        at: question.at
+      });
+    }
+    for (const task of state?.tasks ?? []) {
+      if (task.status !== "review" || !task.report)
+        continue;
+      if (task.report.outcome !== "blocked")
+        continue;
+      const files = task.report.files?.length ?? 0;
+      const tests = task.report.tests?.length ?? 0;
+      const passed = (task.report.tests ?? []).filter((test) => test.result === "passed").length;
+      const facts = [
+        task.report.outcome,
+        files > 0 ? words.files(files) : "",
+        tests > 0 ? words.tests(passed, tests) : ""
+      ].filter(Boolean).join(" · ");
+      out.push({
+        key: `t:${task.id}`,
+        kind: "blocked",
+        who: task.owner ?? "",
+        facts,
+        text: task.report.summary,
+        note: undefined,
+        taskID: task.id,
+        sessionID: task.owner ? state?.members[task.owner]?.sessionID : undefined,
+        at: task.reportedAt ?? task.updatedAt
+      });
+    }
+    const rank = { question: 0, blocked: 1 };
+    return out.sort((a, b) => rank[a.kind] - rank[b.kind] || b.at - a.at).slice(0, 8);
+  }
+
   // shared/usage.ts
   function emptyUsage() {
     return { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheRate: 0, members: [] };
@@ -12098,66 +12143,16 @@ ${GUEST_UI_LOOK_CSS}`;
     section.append(options);
     target.append(section);
   }
-  function asText(value, fallback) {
-    const text = typeof value === "string" ? value.trim() : "";
-    return text && text !== "[object Object]" ? text : fallback;
-  }
-  function queueOf(state) {
-    const out = [];
-    for (const question of pendingQuestions) {
-      const field = question.fields[0];
-      out.push({
-        key: `q:${question.formId}`,
-        kind: "question",
-        who: "",
-        text: field?.title || question.title || t("questions.untitled"),
-        note: field?.description ?? undefined,
-        formID: question.formId,
-        sessionID: question.sessionId,
-        at: question.at
-      });
-    }
-    for (const task of state?.tasks ?? []) {
-      if (task.status === "review" && task.report) {
-        const blocked = task.report.outcome === "blocked";
-        const files = task.report.files?.length ?? 0;
-        const tests = task.report.tests?.length ?? 0;
-        const passed = (task.report.tests ?? []).filter((test) => test.result === "passed").length;
-        const facts = [
-          task.report.outcome,
-          files > 0 ? t("queue.files", { n: files }) : "",
-          tests > 0 ? t("queue.tests", { n: passed, total: tests }) : ""
-        ].filter(Boolean).join(" · ");
-        out.push({
-          key: `t:${task.id}`,
-          kind: blocked ? "blocked" : "review",
-          who: task.owner ?? "",
-          facts,
-          text: task.report.summary,
-          note: task.report.outcome === "partial" ? t("queue.partial") : undefined,
-          taskID: task.id,
-          sessionID: task.owner ? state?.members[task.owner]?.sessionID : undefined,
-          at: task.reportedAt ?? task.updatedAt
-        });
-      }
-    }
-    for (const member of Object.values(state?.members ?? {})) {
-      if (member.status !== "failed")
-        continue;
-      out.push({
-        key: `m:${member.name}`,
-        kind: "failed",
-        who: member.name,
-        text: asText(member.lastReport, t("queue.failedNoReason")),
-        sessionID: member.sessionID,
-        at: member.updatedAt
-      });
-    }
-    const rank = { question: 0, blocked: 1, review: 2, failed: 3 };
-    return out.sort((a, b) => rank[a.kind] - rank[b.kind] || b.at - a.at).slice(0, 8);
+  function queueOf2(state) {
+    const words = {
+      untitled: t("questions.untitled"),
+      files: (n) => t("queue.files", { n }),
+      tests: (passed, total) => t("queue.tests", { n: passed, total })
+    };
+    return queueOf(state, pendingQuestions, words);
   }
   function renderQueue(view, state) {
-    const items = queueOf(state);
+    const items = queueOf2(state);
     const section = el2("section", { class: `section queue-section${items.length ? " has-items" : ""}` });
     section.append(el2("div", { class: "label-line" }, el2("h2", { textContent: t("queue.title") }), el2("span", {
       class: `queue-count${items.length ? " is-n" : ""}`,
@@ -12248,11 +12243,11 @@ ${GUEST_UI_LOOK_CSS}`;
       }
       return actions;
     }
-    if ((item.kind === "review" || item.kind === "blocked") && item.taskID) {
+    if (item.kind === "blocked" && item.taskID) {
       if (decisionConfigured) {
         actions.append(kitButton(advisories.has(item.taskID) ? t("task.adviceAgain") : t("task.advice"), { variant: "ghost", size: "xs", dataset: { action: "advise-task", task: item.taskID } }));
       }
-      actions.append(kitButton(item.kind === "blocked" ? t("queue.resolve") : t("task.accept"), { size: "xs", dataset: { action: "review-task", task: item.taskID, decision: "accept" } }), kitButton(t("task.rework"), { variant: "ghost", size: "xs", dataset: { action: "review-task", task: item.taskID, decision: "rework" } }));
+      actions.append(kitButton(t("queue.resolve"), { size: "xs", dataset: { action: "review-task", task: item.taskID, decision: "accept" } }), kitButton(t("task.rework"), { variant: "ghost", size: "xs", dataset: { action: "review-task", task: item.taskID, decision: "rework" } }));
       return actions;
     }
     if (item.sessionID) {
@@ -12625,7 +12620,7 @@ ${GUEST_UI_LOOK_CSS}`;
     const failed = members.filter((m) => m.status === "failed");
     const blockedTasks = (state.tasks ?? []).filter((t) => t.status === "review" && t.report?.outcome === "blocked");
     const waiting = pendingQuestions.length;
-    const review = (state.tasks ?? []).filter((t) => t.status === "review").length;
+    const review = (state.tasks ?? []).filter((t) => t.status === "review" && t.report?.outcome === "blocked").length;
     const working = members.filter((m) => m.status === "working" || m.status === "starting");
     if (state.status === "done")
       return { key: "closed", detail: t("health.closed") };
