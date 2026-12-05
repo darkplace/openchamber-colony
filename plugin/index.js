@@ -346,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.8",
+        version: "0.1.9",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -585,16 +585,24 @@ function normalizeReport(input) {
   };
 }
 function applyReport(task, report, at = Date.now()) {
-  if (task.status !== "doing") {
-    throw new Error(`invalid_transition: ${task.id} is ${task.status}, not doing.`);
+  if (task.status === "doing") {
+    return {
+      ...task,
+      status: "review",
+      report: { ...report, at },
+      reportedAt: at,
+      updatedAt: at
+    };
   }
-  return {
-    ...task,
-    status: "review",
-    report: { ...report, at },
-    reportedAt: at,
-    updatedAt: at
-  };
+  if ((task.status === "review" || task.status === "done") && task.report) {
+    return {
+      ...task,
+      report: { ...report, at, previous: task.report },
+      reportedAt: at,
+      updatedAt: at
+    };
+  }
+  throw new Error(`invalid_transition: ${task.id} is ${task.status}, not doing.`);
 }
 function applyReview(task, decision, note, at = Date.now()) {
   if (task.status !== "review") {
@@ -2494,8 +2502,9 @@ ${report.summary}` : `${taskID} [${report.outcome}] ${report.summary}`);
     });
     this.changed();
     const blocked = updated.report?.outcome === "blocked";
+    const followUp = updated.status === "done";
     await this.notifyQueen(blocked ? `${updated.id} is blocked: ${clip(updated.report?.summary ?? "", 600)}
-Ask the user in this session — you are the only one who can. Do not leave it on the board.` : `${updated.id} ${updated.report?.outcome ?? "completed"}. Review with colony_review or read with colony_tasks.`, blocked ? `Colony ${updated.id} blocked` : `Colony ${updated.id}`, `task-review:${updated.id}:${updated.reportedAt ?? updated.updatedAt}`);
+Ask the user in this session — you are the only one who can. Do not leave it on the board.` : followUp ? `${updated.id} was already accepted; its report was updated with new evidence. Read colony_tasks if it changes your decision.` : `${updated.id} ${updated.report?.outcome ?? "completed"}. Review with colony_review or read with colony_tasks.`, blocked ? `Colony ${updated.id} blocked` : `Colony ${updated.id}`, `task-review:${updated.id}:${updated.reportedAt ?? updated.updatedAt}`);
     return updated;
   }
   async adviseFromTool(input) {
@@ -2572,9 +2581,6 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       return nextTask;
     });
     this.changed();
-    if (decision === "accept") {
-      await this.notifyQueen(`${updated.id} accepted. The board has it as done; nothing is waiting on it.`, `Colony ${updated.id} accepted`, `task-accepted:${updated.id}`);
-    }
     if (decision === "rework" && updated.owner) {
       const member = this.store.state?.members[updated.owner];
       if (member && member.status !== "retired") {

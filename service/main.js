@@ -521,10 +521,13 @@ function readQuestion(event, content) {
       options: (field.options ?? []).map((option) => ({ value: String(option.value ?? ""), label: String(option.label ?? option.value ?? "") })).filter((option) => option.value !== "")
     };
   }).filter((field) => Boolean(field));
+  const firstField = fields[0];
+  const heading = String(content?.ask?.title ?? "").trim();
+  const title = heading || firstField?.title?.trim() || "";
   return {
     sessionId,
     formId,
-    title: String(content?.ask?.title ?? "Question"),
+    title,
     fields,
     at: typeof event.at === "number" ? event.at : Date.now(),
     directory: event.project?.directory ?? null,
@@ -629,9 +632,13 @@ function shouldRelay(activeSessionId, questionSessionId) {
   return Boolean(activeSessionId) && activeSessionId !== questionSessionId;
 }
 function questionsFor(list, directory) {
+  const asked = list.filter((item) => !isWorkerQuestion(item));
   if (!directory)
-    return list;
-  return list.filter((item) => !item.directory || samePath(item.directory, directory));
+    return asked;
+  return asked.filter((item) => !item.directory || samePath(item.directory, directory));
+}
+function isWorkerQuestion(question) {
+  return question.member !== null;
 }
 function isNewQuestion(list, question) {
   return !list.some((item) => item.sessionId === question.sessionId && item.formId === question.formId);
@@ -1632,9 +1639,23 @@ var server = http.createServer((req, res) => {
         }
         const question = readQuestion(request.event, request.content);
         if (question) {
+          if (!question.directory)
+            question.directory = request.event.project?.directory ?? null;
+          const asker = question.directory ? await findBridge(question.directory) : null;
+          if (asker) {
+            try {
+              const snapshot = await pluginFetch(asker, "/state");
+              for (const member of Object.values(snapshot.state?.members ?? {})) {
+                if (member.sessionID === question.sessionId && member.name) {
+                  question.member = member.name;
+                  break;
+                }
+              }
+            } catch {}
+          }
           const fresh = isNewQuestion(pendingQuestions, question);
           pendingQuestions = addQuestion(pendingQuestions, question);
-          if (fresh) {
+          if (fresh && !isWorkerQuestion(question)) {
             syncMarks();
             relayQuestion(question);
           }

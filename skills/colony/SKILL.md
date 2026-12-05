@@ -118,7 +118,10 @@ anything you read. The brief is public on the board. State:
 - what it needs to know that it cannot easily find;
 - what "done" looks like and how to verify it;
 - to call `colony_report` with the task id, an outcome (`completed`, `partial`
-  or `blocked`), a summary and the files/tests used to verify it.
+  or `blocked`), a summary and the files/tests used to verify it. A worker may
+  report more than once: a later report updates the evidence and does not
+  reopen the task, so "tell me when it is committed" is a request a worker can
+  answer instead of a dead end.
 
 When the user asked for a change they can **see** (UI, layout, visuals), add to
 the brief: save screenshots under `.openchamber/screenshots/` in the project and
@@ -198,7 +201,9 @@ The loop:
 2. Give each waiting worker something by name, or let it rest.
 3. `colony_wait` for the next report, then `colony_read`/`colony_tasks` and judge
    the task: `colony_review({ taskID, decision: "accept" })` or
-   `{ decision: "rework", note }` with specifics.
+   `{ decision: "rework", note }` with specifics. Accepting wakes nobody: read
+   `colony_tasks` before you give the user a status, or you will describe a task
+   they already accepted as still in progress.
 4. Add a worker when work has nobody on it; retire one that is looping and
    replace it with a fresh brief. Retiring cancels its open task.
 5. Report to the user and go round again.

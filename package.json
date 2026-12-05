@@ -1,25 +1,9 @@
 {
   "name": "@darkplace/openchamber-colony",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "type": "module",
   "description": "An OpenChamber extension that runs a colony of agents: a queen that plans and reviews, workers with their own worktree, and a shared board.",
-  "scripts": {
-    "build": "bun run scripts/build.ts",
-    "check": "bunx openchamber-guest-check",
-    "typecheck": "bunx tsc --noEmit",
-    "test": "bun test",
-    "preview": "bun run scripts/preview.ts",
-    "check:block": "bun run scripts/check-ui-block.ts",
-    "check:events": "bun run scripts/check-host-events.ts",
-    "package": "bun run scripts/package.ts"
-  },
-  "devDependencies": {
-    "@openchamber/sdk": "2.7.2",
-    "@types/node": "^24.0.0",
-    "bun-types": "^1.4.5",
-    "typescript": "^5.7.0"
-  },
   "openchamber": {
     "apiVersion": 1,
     "engines": {
@@ -63,9 +47,6 @@
       ]
     }
   },
-  "dependencies": {
-    "gifenc": "^1.0.3"
-  },
   "license": "MIT",
   "keywords": [
     "openchamber",
@@ -107,6 +88,7 @@
     "plugin",
     "skills",
     "assets",
+    "media",
     "package.json",
     "README.md",
     "LICENSE",
