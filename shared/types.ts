@@ -146,7 +146,28 @@ export type ColonyState = {
   tasks: Task[];
   /** Last observed per-session usage; refreshed with the session state. */
   usage?: Record<string, SessionUsage>;
+  /**
+   * What each session had already spent when the colony took it over. The
+   * overview reports usage minus this, so a colony's figure is its own work.
+   */
+  usageBase?: Record<string, UsageBaseline>;
   seq: number;
+};
+
+/**
+ * What a session had already spent when this colony started using it.
+ *
+ * OpenCode's session totals are cumulative for the whole session, and the
+ * queen's session is the user's own chat: bound to a colony, it still carries
+ * every token spent in it before. Measured on a real colony, 99.8% of the
+ * "colony spend" was the chat's history, not the colony's work.
+ */
+export type UsageBaseline = {
+  cost?: number;
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 };
 
 export type SessionUsage = {

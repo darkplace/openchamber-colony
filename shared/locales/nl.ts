@@ -20,6 +20,8 @@ export const nl: LocaleMessages = {
   "usage.cached": "uit cache",
   "usage.tokens": "{n} invoer · {pct}% {cached}",
   "usage.hint": "Wat deze run kostte. Cache-hits worden goedkoper gefactureerd.",
+  "usage.lifetime": "sinds het begin van de sessie",
+  "usage.lifetimeHint": "Deze kolonie startte voordat uitgaven per kolonie werden gemeten, dus dit zijn de totalen van de hele sessie, niet van de kolonie.",
   "models.searchPlaceholder": "Provider of model zoeken",
   "models.anyProvider": "Elke provider",
   "models.provider": "Provider",

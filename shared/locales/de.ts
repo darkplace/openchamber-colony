@@ -20,6 +20,8 @@ export const de: LocaleMessages = {
   "usage.cached": "zwischengespeichert",
   "usage.tokens": "{n} Eingabe · {pct}% {cached}",
   "usage.hint": "Kosten dieses Laufs. Cache-Treffer werden günstiger berechnet.",
+  "usage.lifetime": "seit Beginn der Sitzung",
+  "usage.lifetimeHint": "Diese Kolonie startete, bevor Ausgaben pro Kolonie gemessen wurden. Es sind die Summen der ganzen Sitzung, nicht die der Kolonie.",
   "models.searchPlaceholder": "Anbieter oder Modell suchen",
   "models.anyProvider": "Beliebiger Anbieter",
   "models.provider": "Anbieter",

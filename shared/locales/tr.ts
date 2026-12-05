@@ -20,6 +20,8 @@ export const tr: LocaleMessages = {
   "usage.cached": "önbellekten",
   "usage.tokens": "{n} giriş · %{pct} {cached}",
   "usage.hint": "Bu çalışmanın maliyeti. Önbellek isabetleri daha ucuza faturalanır.",
+  "usage.lifetime": "oturum başından beri",
+  "usage.lifetimeHint": "Bu koloni harcama koloni başına ölçülmeden önce başladı; bu yüzden bunlar koloninin değil, oturumun tamamının toplamları.",
   "models.searchPlaceholder": "Sağlayıcı veya model ara",
   "models.anyProvider": "Herhangi bir sağlayıcı",
   "models.provider": "Sağlayıcı",

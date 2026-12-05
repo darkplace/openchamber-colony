@@ -20,6 +20,8 @@ export const fr: LocaleMessages = {
   "usage.cached": "en cache",
   "usage.tokens": "{n} en entrée · {pct}% {cached}",
   "usage.hint": "Coût de cette exécution. Les acquis de cache sont facturés moins cher.",
+  "usage.lifetime": "depuis le début de la session",
+  "usage.lifetimeHint": "Cette colonie a démarré avant que la dépense ne soit mesurée par colonie : ce sont les totaux de toute la session, pas ceux de la colonie.",
   "models.searchPlaceholder": "Rechercher un fournisseur ou un modèle",
   "models.anyProvider": "Tous les fournisseurs",
   "models.provider": "Fournisseur",

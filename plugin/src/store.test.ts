@@ -582,3 +582,50 @@ describe("a compacted session does not report the work it already reported", () 
     expect(text).toBe("Trim moved to trim.ts; suite green.");
   });
 });
+
+describe("a colony's spend is its own, not the chat's history", () => {
+  const storeWith = (usageBase?: Record<string, { cost?: number; input?: number; cacheRead?: number }>) => {
+    const data = new Map<string, unknown>();
+    const ctx = {
+      storage: {
+        get: async (key: string) => data.get(key),
+        set: async (key: string, value: unknown) => void data.set(key, value),
+        remove: async (key: string) => void data.delete(key),
+        scan: async () => ({ entries: [] as Array<{ key: string; value: unknown }> }),
+      },
+      session: {
+        get: async (input: { sessionID: string }) => ({
+          id: input.sessionID,
+          cost: 3.71,
+          tokens: { input: 9_305_387, output: 100, cache: { read: 735_137_408, write: 0 } },
+        }),
+        context: async () => [],
+      },
+    } as unknown as PluginContext;
+    return { store: new ColonyStore(ctx, "project-1", "/tmp"), data };
+  };
+
+  test("the session's starting totals are subtracted from what it has spent", async () => {
+    // Measured on a running colony: $3.71 and 744.5M tokens, of which the five
+    // workers together were under a cent. The queen's session is the user's own
+    // chat, and its lifetime totals were being read as the colony's spend.
+    const { store } = storeWith();
+    await store.ensure("Usage");
+    await store.mutate((state) => {
+      state.queen = { sessionID: "ses_q", title: "Q" };
+      state.usageBase = { ses_q: { cost: 3.7, input: 9_300_000, output: 0, cacheRead: 735_000_000, cacheWrite: 0 } };
+    });
+    await store.refresh();
+    const usage = store.state!.usage!.ses_q!;
+    expect(usage.cost).toBeCloseTo(0.01, 5);
+    expect((usage.tokens?.input ?? 0) + (usage.tokens?.cache?.read ?? 0)).toBeLessThan(200_000);
+  });
+
+  test("without a baseline the totals pass through, which the panel marks as lifetime", async () => {
+    const { store } = storeWith();
+    await store.ensure("Usage");
+    await store.mutate((state) => { state.queen = { sessionID: "ses_q", title: "Q" }; });
+    await store.refresh();
+    expect(store.state!.usage!.ses_q!.cost).toBeCloseTo(3.71, 5);
+  });
+});

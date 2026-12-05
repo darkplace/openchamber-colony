@@ -21,6 +21,8 @@ const en: LocaleMessages = {
   "usage.cached": "cached",
   "usage.tokens": "{n} in · {pct}% {cached}",
   "usage.hint": "What this run cost. Cache hits are billed lower.",
+  "usage.lifetime": "since the session began",
+  "usage.lifetimeHint": "This colony was started before spending was measured per colony, so these are the whole session's totals, not the colony's own.",
 
   "models.change": "Change",
   "models.choose": "Choose",
@@ -358,6 +360,8 @@ const es: LocaleMessages = {
   "usage.cached": "en caché",
   "usage.tokens": "{n} de entrada · {pct}% {cached}",
   "usage.hint": "Lo que ha costado esta ejecución. Las cachés se facturan más baratas.",
+  "usage.lifetime": "desde que empezó la sesión",
+  "usage.lifetimeHint": "Esta colonia empezó antes de que se midiera el gasto por colonia, así que son los totales de toda la sesión, no los de la colonia.",
 
   "models.change": "Cambiar",
   "models.choose": "Elegir",

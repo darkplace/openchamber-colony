@@ -26,6 +26,16 @@ function harness(dir: string): { rt: ColonyRuntime; store: ColonyStore; prompts:
       set: async (key: string, value: unknown) => {
         data.set(key, value);
       },
+      remove: async (key: string) => void data.delete(key),
+      // The host answers a prefix scan with a page. Without it the store's prune
+      // throws on every save, which is noisy rather than fatal, but a test that
+      // exercises a second colony needs the save to succeed quietly.
+      scan: async (input: { prefix?: string; limit?: number }) => ({
+        entries: [...data.keys()]
+          .filter((key) => !input.prefix || key.startsWith(input.prefix))
+          .slice(0, input.limit ?? 100)
+          .map((key) => ({ key, value: data.get(key) })),
+      }),
     },
     session: {
       // The host creates a child with a parent and answers with the session;
@@ -910,17 +920,24 @@ describe("a closed colony is not something to rejoin", () => {
     return { rt, store };
   }
 
-  test("createQueen refuses instead of handing back the old queen", async () => {
-    const { rt } = await closedColony();
-    // Measured on the installed 0.61.10: the call answered ok:true with the
-    // archived session and created:false, so a caller could not tell the colony
-    // was over.
-    await expect(rt.createQueen({ title: "Second run" })).rejects.toThrow(/colony_closed/);
+  test("createQueen archives the finished run instead of handing back its queen", async () => {
+    const { rt, store } = await closedColony();
+    // It used to refuse with colony_closed, and the only way out was a button in
+    // the panel: a session that asked for a colony in a project with history was
+    // stuck. Now the finished run stays as the record it is, and a new one
+    // starts.
+    const result = await rt.createQueen({ title: "Second run" });
+    expect(result.created).toBe(true);
+    expect(result.sessionID).not.toBe("ses_old_queen");
+    expect(store.state!.title).toBe("Second run");
+    expect(store.state!.status).not.toBe("done");
   });
 
-  test("colony_start refuses too", async () => {
-    const { rt } = await closedColony();
-    await expect(rt.startFromTool("ses_new", { title: "Second run" })).rejects.toThrow(/colony_closed/);
+  test("colony_start does the same", async () => {
+    const { rt, store } = await closedColony();
+    const result = await rt.startFromTool("ses_new", { title: "Second run" });
+    expect(JSON.stringify(result)).not.toContain("colony_closed");
+    expect(store.state!.queen?.sessionID).toBe("ses_new");
   });
 });
 

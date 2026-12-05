@@ -20,6 +20,8 @@ export const ptBR: LocaleMessages = {
   "usage.cached": "do cache",
   "usage.tokens": "{n} de entrada · {pct}% {cached}",
   "usage.hint": "O que esta execução custou. Acertos de cache saem mais baratos.",
+  "usage.lifetime": "desde o início da sessão",
+  "usage.lifetimeHint": "Esta colônia começou antes de o gasto ser medido por colônia, então são os totais da sessão inteira, não os da colônia.",
   "models.searchPlaceholder": "Buscar provedor ou modelo",
   "models.anyProvider": "Qualquer provedor",
   "models.provider": "Provedor",

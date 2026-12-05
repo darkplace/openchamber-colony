@@ -449,7 +449,25 @@ export class ColonyStore {
         try {
           const info = await this.ctx.session.get({ sessionID });
           infos.set(sessionID, info);
-          usage[sessionID] = { cost: info.cost, tokens: info.tokens };
+          // Session totals are cumulative for the session. The queen's session
+          // is the user's chat, so its lifetime cost is not this colony's: the
+          // difference from where it stood when the colony took it is. Measured
+          // before this, a fresh colony opened at $3.71 and 744M tokens, of
+          // which the five workers together were under a cent.
+          const base = this.state?.usageBase?.[sessionID];
+          const tokens = info.tokens ?? {};
+          usage[sessionID] = {
+            cost: Math.max(0, (info.cost ?? 0) - (base?.cost ?? 0)),
+            tokens: {
+              input: Math.max(0, (tokens.input ?? 0) - (base?.input ?? 0)),
+              output: Math.max(0, (tokens.output ?? 0) - (base?.output ?? 0)),
+              reasoning: tokens.reasoning ?? 0,
+              cache: {
+                read: Math.max(0, (tokens.cache?.read ?? 0) - (base?.cacheRead ?? 0)),
+                write: Math.max(0, (tokens.cache?.write ?? 0) - (base?.cacheWrite ?? 0)),
+              },
+            },
+          };
         } catch {
           infos.set(sessionID, null);
         }

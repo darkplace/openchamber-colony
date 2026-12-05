@@ -17,6 +17,13 @@ export type Usage = {
   cacheWrite: number;
   /** Share of prompt tokens served from cache, 0–1. Higher is cheaper. */
   cacheRate: number;
+  /**
+   * True when a session in this colony was never given a baseline, so the
+   * figures are that session's lifetime totals rather than the colony's spend.
+   * A colony created before baselines existed reads like this, and saying so is
+   * better than quietly redefining the number under the reader.
+   */
+  lifetime?: boolean;
   members: UsageMember[];
 };
 
@@ -53,6 +60,9 @@ export function usageOf(state: ColonySnapshot, costs: Record<string, { cost?: nu
 
   const promptTokens = total.input + total.cacheRead;
   total.cacheRate = promptTokens > 0 ? total.cacheRead / promptTokens : 0;
+  // A colony with no recorded baseline reports its sessions' lifetime totals.
+  const tracked = [state.queen?.sessionID, ...Object.values(state.members).map((m) => m.sessionID)].filter(Boolean);
+  total.lifetime = tracked.length > 0 && tracked.some((id) => !state.usageBase?.[id as string]);
   total.members = members.sort((a, b) => b.cost - a.cost);
   return total;
 }

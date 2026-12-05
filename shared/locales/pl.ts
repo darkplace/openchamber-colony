@@ -20,6 +20,8 @@ export const pl: LocaleMessages = {
   "usage.cached": "z pamięci podręcznej",
   "usage.tokens": "{n} wejścia · {pct}% {cached}",
   "usage.hint": "Koszt tego uruchomienia. Trafienia w pamięć podręczną są tańsze.",
+  "usage.lifetime": "od początku sesji",
+  "usage.lifetimeHint": "Ta kolonia zaczęła się, zanim wydatki mierzono per kolonia, więc to sumy całej sesji, a nie samej kolonii.",
   "models.searchPlaceholder": "Szukaj dostawcy lub modelu",
   "models.anyProvider": "Dowolny dostawca",
   "models.provider": "Dostawca",

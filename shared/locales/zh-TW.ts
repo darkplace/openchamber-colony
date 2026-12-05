@@ -20,6 +20,8 @@ export const zhTW: LocaleMessages = {
   "usage.cached": "快取",
   "usage.tokens": "輸入 {n} · {pct}% {cached}",
   "usage.hint": "本次執行的花費。快取命中計費較低。",
+  "usage.lifetime": "自工作階段開始",
+  "usage.lifetimeHint": "此殖民地在按殖民地計量花費之前就開始了，因此這裡是整個工作階段的合計，而不是殖民地本身的。",
   "models.searchPlaceholder": "搜尋提供者或模型",
   "models.anyProvider": "任何提供者",
   "models.provider": "提供者",

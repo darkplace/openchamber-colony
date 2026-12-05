@@ -343,7 +343,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.4",
+        version: "0.1.5",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -1137,7 +1137,20 @@ class ColonyStore {
       try {
         const info = await this.ctx.session.get({ sessionID });
         infos.set(sessionID, info);
-        usage[sessionID] = { cost: info.cost, tokens: info.tokens };
+        const base = this.state?.usageBase?.[sessionID];
+        const tokens = info.tokens ?? {};
+        usage[sessionID] = {
+          cost: Math.max(0, (info.cost ?? 0) - (base?.cost ?? 0)),
+          tokens: {
+            input: Math.max(0, (tokens.input ?? 0) - (base?.input ?? 0)),
+            output: Math.max(0, (tokens.output ?? 0) - (base?.output ?? 0)),
+            reasoning: tokens.reasoning ?? 0,
+            cache: {
+              read: Math.max(0, (tokens.cache?.read ?? 0) - (base?.cacheRead ?? 0)),
+              write: Math.max(0, (tokens.cache?.write ?? 0) - (base?.cacheWrite ?? 0))
+            }
+          }
+        };
       } catch {
         infos.set(sessionID, null);
       }
@@ -1911,7 +1924,7 @@ class ColonyRuntime {
     await ensureAgents(this.ctx);
     await this.store.reload();
     if (this.store.state?.status === "done") {
-      throw new Error("colony_closed: this project's last colony is closed. Reset it to start again.");
+      await this.reset({ userInitiated: true });
     }
     const state = await this.store.ensure(text(args.title, 80) || "Colony", text(args.goal, 2000));
     if (state.queen) {
@@ -1926,12 +1939,14 @@ class ColonyRuntime {
       permissions: QUEEN_PERMISSIONS
     });
     const previousAgent = await this.defaultAgentName();
+    const sessionBase = await this.usageBaseline(session.id);
     await this.store.mutate((next) => {
       next.queen = {
         sessionID: session.id,
         title: session.title || "Colony Queen",
         ...previousAgent ? { previousAgent } : {}
       };
+      next.usageBase = { ...next.usageBase ?? {}, [session.id]: sessionBase };
       if (args.goal)
         next.plan.goal = text(args.goal, 2000);
       this.store.addPost(next, "system", "system", `[colony] queen created for "${next.title}"`);
@@ -1950,7 +1965,7 @@ Use colony_start, then colony_add for the workers you need.`);
     await ensureAgents(this.ctx);
     await this.store.reload();
     if (this.store.state?.status === "done") {
-      throw new Error("colony_closed: this project's last colony is closed. Reset it to start again.");
+      await this.reset({ userInitiated: true });
     }
     const state = await this.store.ensure(text(args.title, 80) || "Colony", text(args.goal, 2000));
     if (state.queen && state.queen.sessionID !== sessionID) {
@@ -2006,6 +2021,21 @@ Use colony_start, then colony_add for the workers you need.`);
         }
       })
     };
+  }
+  async usageBaseline(sessionID) {
+    try {
+      const info = await this.ctx.session.get({ sessionID });
+      const tokens = info.tokens ?? {};
+      return {
+        cost: info.cost ?? 0,
+        input: tokens.input ?? 0,
+        output: tokens.output ?? 0,
+        cacheRead: tokens.cache?.read ?? 0,
+        cacheWrite: tokens.cache?.write ?? 0
+      };
+    } catch {
+      return { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    }
   }
   async addWorker(input) {
     const name = normalizeName(input.name);
@@ -2108,8 +2138,10 @@ Use colony_start, then colony_add for the workers you need.`);
       createdAt: now,
       updatedAt: now
     };
+    const workerBase = await this.usageBaseline(child.id);
     await this.store.mutate((next) => {
       next.members[name] = member;
+      next.usageBase = { ...next.usageBase ?? {}, [child.id]: workerBase };
       next.tasks.push(taskRecord);
       const placement = worktree ? `in ${worktree}` : shared ? `in the shared checkout (no git worktree available: ${worktreeRefusal || "the host refused, no reason given"})` : "in the shared checkout";
       this.store.addPost(next, "queen", "system", `[spawn] @${name} (${role}) ${placement}: ${task}`);
@@ -3074,6 +3106,11 @@ Ask the user in this session — you are the only one who can. Do not leave it o
         })
       };
     }
+    if (name === "colony_reset") {
+      if (!isQueen)
+        throw new Error("Only the colony queen can reset the colony.");
+      return { content: JSON.stringify({ ok: true, ...await this.reset({ sessionID: context.sessionID, userInitiated: true }) }) };
+    }
     if (name === "colony_message") {
       if (!isQueen)
         throw new Error("Only the colony queen can send direct messages.");
@@ -3458,6 +3495,12 @@ var tools = [
     execute: unbound("colony_finish")
   },
   {
+    name: "colony_reset",
+    description: "Start over in this project: archive the finished run so a new colony can begin. The old run stays on disk as history. Not needed before colony_start, which does this itself when the last colony is closed. Queen only.",
+    input: object({}),
+    execute: unbound("colony_reset")
+  },
+  {
     name: "colony_message",
     description: "Send a direct message to the queen or a worker. Queen only.",
     input: object({
@@ -3517,6 +3560,7 @@ var QUEEN_ONLY = new Set([
   "colony_retire",
   "colony_plan",
   "colony_finish",
+  "colony_reset",
   "colony_review",
   "colony_message"
 ]);

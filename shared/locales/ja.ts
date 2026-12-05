@@ -20,6 +20,8 @@ export const ja: LocaleMessages = {
   "usage.cached": "キャッシュ",
   "usage.tokens": "入力 {n} · {pct}% {cached}",
   "usage.hint": "今回の実行コスト。キャッシュヒットは割安です。",
+  "usage.lifetime": "セッション開始から",
+  "usage.lifetimeHint": "このコロニーはコロニー単位の支出を測る前に始まったため、これはセッション全体の合計で、コロニー自身の支出ではありません。",
   "models.searchPlaceholder": "プロバイダーまたはモデルを検索",
   "models.anyProvider": "すべてのプロバイダー",
   "models.provider": "プロバイダー",

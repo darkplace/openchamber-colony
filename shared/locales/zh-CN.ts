@@ -20,6 +20,8 @@ export const zhCN: LocaleMessages = {
   "usage.cached": "缓存",
   "usage.tokens": "输入 {n} · {pct}% {cached}",
   "usage.hint": "本次运行的花费。缓存命中计费更低。",
+  "usage.lifetime": "自会话开始",
+  "usage.lifetimeHint": "此殖民地开始于按殖民地计量花费之前，因此这里是整个会话的合计，而不是殖民地自身的。",
   "models.searchPlaceholder": "搜索提供商或模型",
   "models.anyProvider": "任意提供商",
   "models.provider": "提供商",

@@ -279,14 +279,15 @@ export class ColonyRuntime {
     // `transform` answers a promise for the registration. Without the await a
     // rejected one vanished and the queen started with no colony agent.
     await ensureAgents(this.ctx);
-    // A closed colony is history. `ensure` answers with the stored run whatever
-    // its status, so starting again on the same project returned the old queen
-    // and its archived session with `created: false`: the caller was told a
-    // colony existed and could not tell it was over. The panel starts a new run
-    // with `colony_reset` first, and this says so instead of pretending.
+    // A closed colony is history, not a block. Starting a new run archives the
+    // finished one first: the run stays on disk as the record it is, and the
+    // project is usable again from any session. Before this, the only way out
+    // was a button in the panel, which meant an agent that asked for a colony
+    // in a project with history was stuck, and the message told the user to
+    // press something they had to find.
     await this.store.reload();
     if (this.store.state?.status === "done") {
-      throw new Error("colony_closed: this project's last colony is closed. Reset it to start again.");
+      await this.reset({ userInitiated: true });
     }
     const state = await this.store.ensure(text(args.title, 80) || "Colony", text(args.goal, 2_000));
     if (state.queen) {
@@ -306,12 +307,18 @@ export class ColonyRuntime {
     // `reset` can hand it back. A fresh queen session already has the colony
     // agent, so the *default* agent is the right thing to restore.
     const previousAgent = await this.defaultAgentName();
+    // Read before the mutate: the baseline is the session's state at the moment
+    // it becomes the queen, not after her first turn.
+    const sessionBase = await this.usageBaseline(session.id);
     await this.store.mutate((next) => {
       next.queen = {
         sessionID: session.id,
         title: session.title || "Colony Queen",
         ...(previousAgent ? { previousAgent } : {}),
       };
+      // This session is the user's chat and already has its own history. Where
+      // it stands now is the zero for this colony.
+      next.usageBase = { ...(next.usageBase ?? {}), [session.id]: sessionBase };
       if (args.goal) next.plan.goal = text(args.goal, 2_000);
       this.store.addPost(next, "system", "system", `[colony] queen created for "${next.title}"`);
     });
@@ -327,11 +334,12 @@ export class ColonyRuntime {
 
   async startFromTool(sessionID: string, args: { title?: string; goal?: string }): Promise<ToolResult> {
     await ensureAgents(this.ctx);
-    // Same as `createQueen`: a closed run is history, not a colony to rejoin.
-    // Binding a new session to it left the queen of a finished colony.
+    // Same as `createQueen`: a closed run is history, so it is archived rather
+    // than refused. A session that asks for a colony in a project with past
+    // runs must not depend on finding a button in the panel.
     await this.store.reload();
     if (this.store.state?.status === "done") {
-      throw new Error("colony_closed: this project's last colony is closed. Reset it to start again.");
+      await this.reset({ userInitiated: true });
     }
     const state = await this.store.ensure(text(args.title, 80) || "Colony", text(args.goal, 2_000));
     if (state.queen && state.queen.sessionID !== sessionID) {
@@ -400,6 +408,30 @@ export class ColonyRuntime {
         },
       }),
     };
+  }
+
+  /**
+   * The session's totals right now, as the baseline for this colony.
+   *
+   * A session's cost and tokens are cumulative for the session itself, and the
+   * queen's session is the user's chat: it arrives carrying every token spent
+   * before the colony existed. Recording where it started is what makes the
+   * overview's figure mean "what this colony spent".
+   */
+  private async usageBaseline(sessionID: string): Promise<{ cost: number; input: number; output: number; cacheRead: number; cacheWrite: number }> {
+    try {
+      const info = await this.ctx.session.get({ sessionID });
+      const tokens = info.tokens ?? {};
+      return {
+        cost: info.cost ?? 0,
+        input: tokens.input ?? 0,
+        output: tokens.output ?? 0,
+        cacheRead: tokens.cache?.read ?? 0,
+        cacheWrite: tokens.cache?.write ?? 0,
+      };
+    } catch {
+      return { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    }
   }
 
   async addWorker(input: AddWorkerInput): Promise<Member> {
@@ -526,8 +558,13 @@ export class ColonyRuntime {
       createdAt: now,
       updatedAt: now,
     };
+    // A worker's session is fresh, so its baseline is zero in practice. It is
+    // recorded anyway: the rule is one rule, and a host that reuses a session id
+    // would otherwise hand the colony someone else's tokens again.
+    const workerBase = await this.usageBaseline(child.id);
     await this.store.mutate((next) => {
       next.members[name] = member;
+      next.usageBase = { ...(next.usageBase ?? {}), [child.id]: workerBase };
       next.tasks.push(taskRecord);
       const placement = worktree
         ? `in ${worktree}`
@@ -1695,6 +1732,10 @@ export class ColonyRuntime {
           })),
         }),
       };
+    }
+    if (name === "colony_reset") {
+      if (!isQueen) throw new Error("Only the colony queen can reset the colony.");
+      return { content: JSON.stringify({ ok: true, ...(await this.reset({ sessionID: context.sessionID, userInitiated: true })) }) };
     }
     if (name === "colony_message") {
       if (!isQueen) throw new Error("Only the colony queen can send direct messages.");

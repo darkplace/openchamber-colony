@@ -20,6 +20,8 @@ export const he: LocaleMessages = {
   "usage.cached": "מטמון",
   "usage.tokens": "{n} קלט · {pct}% {cached}",
   "usage.hint": "עלות ההרצה הזו. פגיעות מטמון מחויבות בזול יותר.",
+  "usage.lifetime": "מתחילת ההפעלה",
+  "usage.lifetimeHint": "המושבה הזו התחילה לפני שמדדו הוצאות לפי מושבה, ולכן אלו סכומי ההפעלה כולה ולא של המושבה.",
   "models.searchPlaceholder": "חיפוש ספק או מודל",
   "models.anyProvider": "כל ספק",
   "models.provider": "ספק",

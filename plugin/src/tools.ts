@@ -244,6 +244,13 @@ const tools: ToolSpec[] = [
     execute: unbound("colony_finish"),
   },
   {
+    name: "colony_reset",
+    description:
+      "Start over in this project: archive the finished run so a new colony can begin. The old run stays on disk as history. Not needed before colony_start, which does this itself when the last colony is closed. Queen only.",
+    input: object({}),
+    execute: unbound("colony_reset"),
+  },
+  {
     name: "colony_message",
     description: "Send a direct message to the queen or a worker. Queen only.",
     input: object(
@@ -320,6 +327,7 @@ const QUEEN_ONLY = new Set([
   "colony_retire",
   "colony_plan",
   "colony_finish",
+  "colony_reset",
   "colony_review",
   "colony_message",
 ]);

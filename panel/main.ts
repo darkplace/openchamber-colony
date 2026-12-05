@@ -3081,8 +3081,11 @@ function renderOverview(view: HTMLElement, state: ColonySnapshot): void {
     el("span", { class: "metric" }, el("strong", { textContent: String(state.counts.posts) }), t("metrics.posts")),
     el("span", {
       class: "metric usage",
-      title: t("usage.hint"),
-      attrs: { "aria-label": t("usage.hint") },
+      // A colony with no recorded baseline cannot separate its own spend from
+      // the chat it was started from: say so, rather than present the total as
+      // the colony's.
+      title: usage.lifetime ? t("usage.lifetimeHint") : t("usage.hint"),
+      attrs: { "aria-label": usage.lifetime ? t("usage.lifetimeHint") : t("usage.hint") },
     },
       el("strong", { textContent: formatCost(usage.cost) }),
       // The label for the cached part comes from the dictionary, so the sentence
@@ -3092,6 +3095,7 @@ function renderOverview(view: HTMLElement, state: ColonySnapshot): void {
         pct: String(Math.round(usage.cacheRate * 100)),
         cached: t("usage.cached"),
       }),
+      usage.lifetime ? el("span", { class: "metric-note", textContent: t("usage.lifetime") }) : null,
     ),
   );
   goal.append(metrics);

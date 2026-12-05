@@ -20,6 +20,8 @@ export const ko: LocaleMessages = {
   "usage.cached": "캐시",
   "usage.tokens": "입력 {n} · {pct}% {cached}",
   "usage.hint": "이번 실행 비용입니다. 캐시 히트는 더 저렴하게 청구됩니다.",
+  "usage.lifetime": "세션 시작부터",
+  "usage.lifetimeHint": "이 콜로니는 콜로니별 지출을 측정하기 전에 시작되었으므로, 세션 전체의 합계이며 콜로니 자체의 지출이 아닙니다.",
   "models.searchPlaceholder": "제공자 또는 모델 검색",
   "models.anyProvider": "모든 제공자",
   "models.provider": "제공자",

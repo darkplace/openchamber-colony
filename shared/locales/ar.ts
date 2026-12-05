@@ -20,6 +20,8 @@ export const ar: LocaleMessages = {
   "usage.cached": "من الذاكرة المؤقتة",
   "usage.tokens": "{n} إدخال · {pct}% {cached}",
   "usage.hint": "تكلفة هذا التشغيل. إصابات الذاكرة المؤقتة تُحسب بسعر أقل.",
+  "usage.lifetime": "منذ بداية الجلسة",
+  "usage.lifetimeHint": "بدأت هذه المستعمرة قبل قياس الإنفاق لكل مستعمرة، فهذه إجماليات الجلسة كلها وليست إنفاق المستعمرة.",
   "models.searchPlaceholder": "ابحث عن مزوّد أو نموذج",
   "models.anyProvider": "أي مزوّد",
   "models.provider": "المزوّد",

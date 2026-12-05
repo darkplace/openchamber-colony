@@ -3686,6 +3686,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "zwischengespeichert",
     "usage.tokens": "{n} Eingabe · {pct}% {cached}",
     "usage.hint": "Kosten dieses Laufs. Cache-Treffer werden günstiger berechnet.",
+    "usage.lifetime": "seit Beginn der Sitzung",
+    "usage.lifetimeHint": "Diese Kolonie startete, bevor Ausgaben pro Kolonie gemessen wurden. Es sind die Summen der ganzen Sitzung, nicht die der Kolonie.",
     "models.searchPlaceholder": "Anbieter oder Modell suchen",
     "models.anyProvider": "Beliebiger Anbieter",
     "models.provider": "Anbieter",
@@ -4005,6 +4007,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "en cache",
     "usage.tokens": "{n} en entrée · {pct}% {cached}",
     "usage.hint": "Coût de cette exécution. Les acquis de cache sont facturés moins cher.",
+    "usage.lifetime": "depuis le début de la session",
+    "usage.lifetimeHint": "Cette colonie a démarré avant que la dépense ne soit mesurée par colonie : ce sont les totaux de toute la session, pas ceux de la colonie.",
     "models.searchPlaceholder": "Rechercher un fournisseur ou un modèle",
     "models.anyProvider": "Tous les fournisseurs",
     "models.provider": "Fournisseur",
@@ -4324,6 +4328,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "uit cache",
     "usage.tokens": "{n} invoer · {pct}% {cached}",
     "usage.hint": "Wat deze run kostte. Cache-hits worden goedkoper gefactureerd.",
+    "usage.lifetime": "sinds het begin van de sessie",
+    "usage.lifetimeHint": "Deze kolonie startte voordat uitgaven per kolonie werden gemeten, dus dit zijn de totalen van de hele sessie, niet van de kolonie.",
     "models.searchPlaceholder": "Provider of model zoeken",
     "models.anyProvider": "Elke provider",
     "models.provider": "Provider",
@@ -4643,6 +4649,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "do cache",
     "usage.tokens": "{n} de entrada · {pct}% {cached}",
     "usage.hint": "O que esta execução custou. Acertos de cache saem mais baratos.",
+    "usage.lifetime": "desde o início da sessão",
+    "usage.lifetimeHint": "Esta colônia começou antes de o gasto ser medido por colônia, então são os totais da sessão inteira, não os da colônia.",
     "models.searchPlaceholder": "Buscar provedor ou modelo",
     "models.anyProvider": "Qualquer provedor",
     "models.provider": "Provedor",
@@ -4962,6 +4970,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "缓存",
     "usage.tokens": "输入 {n} · {pct}% {cached}",
     "usage.hint": "本次运行的花费。缓存命中计费更低。",
+    "usage.lifetime": "自会话开始",
+    "usage.lifetimeHint": "此殖民地开始于按殖民地计量花费之前，因此这里是整个会话的合计，而不是殖民地自身的。",
     "models.searchPlaceholder": "搜索提供商或模型",
     "models.anyProvider": "任意提供商",
     "models.provider": "提供商",
@@ -5281,6 +5291,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "快取",
     "usage.tokens": "輸入 {n} · {pct}% {cached}",
     "usage.hint": "本次執行的花費。快取命中計費較低。",
+    "usage.lifetime": "自工作階段開始",
+    "usage.lifetimeHint": "此殖民地在按殖民地計量花費之前就開始了，因此這裡是整個工作階段的合計，而不是殖民地本身的。",
     "models.searchPlaceholder": "搜尋提供者或模型",
     "models.anyProvider": "任何提供者",
     "models.provider": "提供者",
@@ -5600,6 +5612,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "з кешу",
     "usage.tokens": "{n} на вході · {pct}% {cached}",
     "usage.hint": "Вартість цього запуску. Кеш-попади тарифікуються дешевше.",
+    "usage.lifetime": "від початку сесії",
+    "usage.lifetimeHint": "Ця колонія почалася до того, як витрати почали міряти на колонію, тож це підсумки всієї сесії, а не самої колонії.",
     "models.searchPlaceholder": "Пошук провайдера або моделі",
     "models.anyProvider": "Будь-який провайдер",
     "models.provider": "Провайдер",
@@ -5919,6 +5933,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "캐시",
     "usage.tokens": "입력 {n} · {pct}% {cached}",
     "usage.hint": "이번 실행 비용입니다. 캐시 히트는 더 저렴하게 청구됩니다.",
+    "usage.lifetime": "세션 시작부터",
+    "usage.lifetimeHint": "이 콜로니는 콜로니별 지출을 측정하기 전에 시작되었으므로, 세션 전체의 합계이며 콜로니 자체의 지출이 아닙니다.",
     "models.searchPlaceholder": "제공자 또는 모델 검색",
     "models.anyProvider": "모든 제공자",
     "models.provider": "제공자",
@@ -6238,6 +6254,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "z pamięci podręcznej",
     "usage.tokens": "{n} wejścia · {pct}% {cached}",
     "usage.hint": "Koszt tego uruchomienia. Trafienia w pamięć podręczną są tańsze.",
+    "usage.lifetime": "od początku sesji",
+    "usage.lifetimeHint": "Ta kolonia zaczęła się, zanim wydatki mierzono per kolonia, więc to sumy całej sesji, a nie samej kolonii.",
     "models.searchPlaceholder": "Szukaj dostawcy lub modelu",
     "models.anyProvider": "Dowolny dostawca",
     "models.provider": "Dostawca",
@@ -6557,6 +6575,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "キャッシュ",
     "usage.tokens": "入力 {n} · {pct}% {cached}",
     "usage.hint": "今回の実行コスト。キャッシュヒットは割安です。",
+    "usage.lifetime": "セッション開始から",
+    "usage.lifetimeHint": "このコロニーはコロニー単位の支出を測る前に始まったため、これはセッション全体の合計で、コロニー自身の支出ではありません。",
     "models.searchPlaceholder": "プロバイダーまたはモデルを検索",
     "models.anyProvider": "すべてのプロバイダー",
     "models.provider": "プロバイダー",
@@ -6876,6 +6896,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "önbellekten",
     "usage.tokens": "{n} giriş · %{pct} {cached}",
     "usage.hint": "Bu çalışmanın maliyeti. Önbellek isabetleri daha ucuza faturalanır.",
+    "usage.lifetime": "oturum başından beri",
+    "usage.lifetimeHint": "Bu koloni harcama koloni başına ölçülmeden önce başladı; bu yüzden bunlar koloninin değil, oturumun tamamının toplamları.",
     "models.searchPlaceholder": "Sağlayıcı veya model ara",
     "models.anyProvider": "Herhangi bir sağlayıcı",
     "models.provider": "Sağlayıcı",
@@ -7195,6 +7217,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "من الذاكرة المؤقتة",
     "usage.tokens": "{n} إدخال · {pct}% {cached}",
     "usage.hint": "تكلفة هذا التشغيل. إصابات الذاكرة المؤقتة تُحسب بسعر أقل.",
+    "usage.lifetime": "منذ بداية الجلسة",
+    "usage.lifetimeHint": "بدأت هذه المستعمرة قبل قياس الإنفاق لكل مستعمرة، فهذه إجماليات الجلسة كلها وليست إنفاق المستعمرة.",
     "models.searchPlaceholder": "ابحث عن مزوّد أو نموذج",
     "models.anyProvider": "أي مزوّد",
     "models.provider": "المزوّد",
@@ -7514,6 +7538,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "מטמון",
     "usage.tokens": "{n} קלט · {pct}% {cached}",
     "usage.hint": "עלות ההרצה הזו. פגיעות מטמון מחויבות בזול יותר.",
+    "usage.lifetime": "מתחילת ההפעלה",
+    "usage.lifetimeHint": "המושבה הזו התחילה לפני שמדדו הוצאות לפי מושבה, ולכן אלו סכומי ההפעלה כולה ולא של המושבה.",
     "models.searchPlaceholder": "חיפוש ספק או מודל",
     "models.anyProvider": "כל ספק",
     "models.provider": "ספק",
@@ -7833,6 +7859,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "cached",
     "usage.tokens": "{n} in · {pct}% {cached}",
     "usage.hint": "What this run cost. Cache hits are billed lower.",
+    "usage.lifetime": "since the session began",
+    "usage.lifetimeHint": "This colony was started before spending was measured per colony, so these are the whole session's totals, not the colony's own.",
     "models.change": "Change",
     "models.choose": "Choose",
     "models.inherited": "Inherited from OpenChamber",
@@ -8150,6 +8178,8 @@ ${GUEST_UI_LOOK_CSS}`;
     "usage.cached": "en caché",
     "usage.tokens": "{n} de entrada · {pct}% {cached}",
     "usage.hint": "Lo que ha costado esta ejecución. Las cachés se facturan más baratas.",
+    "usage.lifetime": "desde que empezó la sesión",
+    "usage.lifetimeHint": "Esta colonia empezó antes de que se midiera el gasto por colonia, así que son los totales de toda la sesión, no los de la colonia.",
     "models.change": "Cambiar",
     "models.choose": "Elegir",
     "models.inherited": "Heredado de OpenChamber",
@@ -8713,6 +8743,8 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     const promptTokens = total.input + total.cacheRead;
     total.cacheRate = promptTokens > 0 ? total.cacheRead / promptTokens : 0;
+    const tracked = [state.queen?.sessionID, ...Object.values(state.members).map((m) => m.sessionID)].filter(Boolean);
+    total.lifetime = tracked.length > 0 && tracked.some((id) => !state.usageBase?.[id]);
     total.members = members.sort((a, b) => b.cost - a.cost);
     return total;
   }
@@ -12705,13 +12737,13 @@ ${GUEST_UI_LOOK_CSS}`;
     const metrics = el2("div", { class: "metrics" });
     metrics.append(el2("span", { class: "metric" }, el2("strong", { textContent: String(state.counts.active) }), t("metrics.active")), el2("span", { class: "metric" }, el2("strong", { textContent: String(state.counts.waiting) }), t("metrics.waiting")), el2("span", { class: "metric" }, el2("strong", { textContent: String(state.counts.posts) }), t("metrics.posts")), el2("span", {
       class: "metric usage",
-      title: t("usage.hint"),
-      attrs: { "aria-label": t("usage.hint") }
+      title: usage.lifetime ? t("usage.lifetimeHint") : t("usage.hint"),
+      attrs: { "aria-label": usage.lifetime ? t("usage.lifetimeHint") : t("usage.hint") }
     }, el2("strong", { textContent: formatCost(usage.cost) }), t("usage.tokens", {
       n: formatTokens(usage.input + usage.cacheRead),
       pct: String(Math.round(usage.cacheRate * 100)),
       cached: t("usage.cached")
-    })));
+    }), usage.lifetime ? el2("span", { class: "metric-note", textContent: t("usage.lifetime") }) : null));
     goal.append(metrics);
     const runOn = state.models;
     const queenModel = runOn?.queen ? formatModelRef(runOn.queen) : state.queen?.model || "";

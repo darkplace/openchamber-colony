@@ -20,6 +20,8 @@ export const uk: LocaleMessages = {
   "usage.cached": "з кешу",
   "usage.tokens": "{n} на вході · {pct}% {cached}",
   "usage.hint": "Вартість цього запуску. Кеш-попади тарифікуються дешевше.",
+  "usage.lifetime": "від початку сесії",
+  "usage.lifetimeHint": "Ця колонія почалася до того, як витрати почали міряти на колонію, тож це підсумки всієї сесії, а не самої колонії.",
   "models.searchPlaceholder": "Пошук провайдера або моделі",
   "models.anyProvider": "Будь-який провайдер",
   "models.provider": "Провайдер",

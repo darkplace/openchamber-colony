@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { usageOf } from "./usage.ts";
 import { catalogFrom, effortLabel, findEntry, formatModelRef, isValidModel, modelsUnset, normalizeModels, parseModelRef, resolveWorkerModel, sameModel, workerModelFor, modelHint, contextLabel } from "./models.ts";
 
 const host = {
@@ -146,3 +147,4 @@ describe("what a picker row says about a model", () => {
     expect(catalog[0]?.inputCost).toBe(0.15);
   });
 });
+
