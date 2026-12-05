@@ -346,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.9",
+        version: "0.2.0",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -525,6 +525,7 @@ function registerPromptReminder(ctx, runtime) {
 // plugin/src/runtime.ts
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import fs5 from "node:fs/promises";
 import { promisify } from "node:util";
 
 // shared/tasks.ts
@@ -1747,6 +1748,7 @@ async function scoreReport(resolved, input, fetchImpl = fetch) {
 }
 
 // plugin/src/runtime.ts
+var MENTION_TURN_CAP = 6;
 var REASON_TEXT = {
   English: {
     complete: "the task is covered and the evidence is there",
@@ -2090,6 +2092,12 @@ Use colony_start, then colony_add for the workers you need.`);
         return existing;
       throw new Error(`@${name} already exists and is ${existing.status}. Pick another name or revive it.`);
     }
+    if (workspace === "branch") {
+      const outside = await pathsOutsideProject(task, state.projectDir);
+      if (outside.length > 0) {
+        throw new Error(`outside_project: the brief names ${outside.length} path(s) outside ${state.projectDir} (${outside.slice(0, 4).join(", ")}). ` + "This worker's worktree covers only the colony's project, so it could edit them but never commit them. " + "Start the colony in that project, or keep this worker to files inside it.");
+      }
+    }
     const saved = await this.store.models();
     const queenModel = saved.queen ?? parseModel(state.queen.model) ?? await this.queenSessionModel(state.queen.sessionID);
     const model = resolveWorkerModel(saved, Object.keys(state.members).length, queenModel, parseModel(input.model));
@@ -2101,8 +2109,9 @@ Use colony_start, then colony_add for the workers you need.`);
     try {
       if (workspace === "branch") {
         const wtName = `colony-${name}-${Date.now().toString(36).slice(-5)}`;
+        const branch = `colony/${name}`;
         try {
-          const created = await this.ctx.worktree.create({ projectID: this.store.projectID, name: wtName });
+          const created = await this.ctx.worktree.create({ projectID: this.store.projectID, name: wtName, branch });
           worktree = created.directory;
         } catch (error) {
           if (isGitWorktreeError(error)) {
@@ -2319,6 +2328,21 @@ This is the user's instruction in their own words. Follow it as written. Do not 
       const member = state.members[name];
       if (!member)
         continue;
+      const task = member.taskID ? state.tasks.find((item) => item.id === member.taskID) : undefined;
+      if (task?.status === "done" || task?.status === "cancelled")
+        continue;
+      if (task && (task.turns ?? 0) >= MENTION_TURN_CAP) {
+        await this.store.mutate((next) => {
+          this.store.addPost(next, "system", "system", `[cap] @${name} was not woken: ${task.id} has started ${MENTION_TURN_CAP} turns. Retire it or start a new task.`);
+        });
+        continue;
+      }
+      await this.store.mutate((next) => {
+        const current = next.members[name];
+        const target = current?.taskID ? next.tasks.find((item) => item.id === current.taskID) : undefined;
+        if (target)
+          target.turns = (target.turns ?? 0) + 1;
+      });
       await this.prompt(member.sessionID, `@${from} mentioned you on the colony board:
 ${body}
 
@@ -2482,6 +2506,14 @@ Use colony_read if you need the surrounding context.`, this.messageID("mention",
       throw new Error(`not_found: ${taskID} is not in this colony.`);
     if (!member || task.owner !== member.name) {
       throw new Error(`unauthorized: ${taskID} is assigned to @${task.owner ?? "nobody"}.`);
+    }
+    if (report.outcome === "completed" && member.worktree) {
+      const dirty = await uncommittedFiles(member.worktree);
+      if (dirty.length > 0) {
+        const names = dirty.slice(0, 8).join(", ");
+        const more = dirty.length > 8 ? ` and ${dirty.length - 8} more` : "";
+        throw new Error(`uncommitted: ${dirty.length} file(s) changed in your worktree and not committed (${names}${more}). ` + 'Commit them, then call colony_report again with outcome "completed". ' + "A completed report is a claim about the repository, and an uncommitted change is not in it.");
+      }
     }
     const updated = await this.store.mutate((next) => {
       const current = next.tasks.find((item) => item.id === taskID);
@@ -2682,9 +2714,18 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       this.store.addPost(state, "system", "system", `[retire] @${name} archived`);
     });
     if (args.removeWorktree && member.worktree) {
-      try {
-        await this.ctx.worktree.remove({ projectID: this.store.projectID, directory: member.worktree, force: true });
-      } catch {}
+      const dirty = await uncommittedFiles(member.worktree);
+      if (dirty.length > 0) {
+        const names = dirty.slice(0, 8).join(", ");
+        const more = dirty.length > 8 ? ` and ${dirty.length - 8} more` : "";
+        await this.store.mutate((state) => {
+          this.store.addPost(state, "system", "system", `[retire] @${name} keeps its worktree: ${dirty.length} uncommitted file(s) (${names}${more}). Commit or discard them, then remove it.`);
+        });
+      } else {
+        try {
+          await this.ctx.worktree.remove({ projectID: this.store.projectID, directory: member.worktree, force: true });
+        } catch {}
+      }
     }
     this.changed();
     return (await this.store.state).members[name];
@@ -2843,8 +2884,10 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       } catch {}
       retired += 1;
     }
-    if (this.store.state.queen?.sessionID) {
-      await this.stopTurn(this.store.state.queen.sessionID);
+    const caller = args.sessionID?.trim() || "";
+    const queenSession = this.store.state.queen?.sessionID;
+    if (queenSession && queenSession !== caller) {
+      await this.stopTurn(queenSession);
     }
     await this.restoreQueenAgent();
     await this.store.mutate((state) => {
@@ -3292,6 +3335,31 @@ async function worktreeRefusalReason(directory) {
     return stdout.trim() === "true" ? null : `${directory} is not inside a git working tree`;
   } catch {
     return `${directory} is not a git repository`;
+  }
+}
+async function pathsOutsideProject(brief, projectDir) {
+  const root = projectDir.replace(/\/+$/, "");
+  const found = new Set;
+  for (const match of brief.matchAll(/(?:^|[\s(\[`'"])(\/[^\s)\]`'",;:]+)/g)) {
+    const candidate = (match[1] ?? "").replace(/[.,;:]+$/, "");
+    if (!candidate || candidate === root || candidate.startsWith(`${root}/`))
+      continue;
+    try {
+      await fs5.stat(candidate);
+    } catch {
+      continue;
+    }
+    found.add(candidate);
+  }
+  return [...found];
+}
+async function uncommittedFiles(directory) {
+  try {
+    const { stdout } = await promisify(execFile)("git", ["-C", directory, "status", "--porcelain", "--untracked-files=all"], { timeout: 8000, maxBuffer: 1e6 });
+    return stdout.split(`
+`).map((line) => line.slice(3).trim()).filter(Boolean);
+  } catch {
+    return [];
   }
 }
 function eventSessionID(event) {
