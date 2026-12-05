@@ -71,6 +71,9 @@ Rules:
 - Do not ask the user: you run in a child session nobody is reading, so a
   question would hang. Report outcome "blocked" with the exact question in the
   summary; the queen asks it in the session the user is looking at.
+- Write the deliverable before you finish reasoning: the file or table you were
+  asked for, and a report as soon as the answer is solid. A turn can end before
+  you expect it; work that exists only in your reasoning is lost with it.
 - When done, call colony_report with that taskID, outcome "completed", a summary, and the files/tests used to verify it.
 - If blocked, call colony_report with outcome "blocked" and what you need. Do not guess. An implicit report is taken from your last answer if you forget.
 
@@ -106,7 +109,7 @@ async function ensureAgents(ctx) {
     agent.mode = "primary";
     agent.hidden = false;
     agent.system = QUEEN_SYSTEM;
-    agent.steps = 32;
+    delete agent.steps;
     agent.color = "#d4af37";
     agent.permissions = mergeRules(agent.permissions, [
       { action: "edit", resource: "**", effect: "deny" },
@@ -123,7 +126,7 @@ async function ensureAgents(ctx) {
     agent.mode = "subagent";
     agent.hidden = false;
     agent.system = WORKER_SYSTEM;
-    agent.steps = 48;
+    delete agent.steps;
     agent.color = "#e0a84f";
     agent.permissions = mergeRules(agent.permissions, [
       { action: "edit", resource: "**", effect: "allow" },
@@ -343,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.5",
+        version: "0.1.6",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -477,6 +480,24 @@ data: ${JSON.stringify(payload)}
   return bridge;
 }
 
+// plugin/src/idle.ts
+async function registerIdleHook(ctx, runtime) {
+  try {
+    await ctx.session.hook("experimental.idle", async (event) => {
+      try {
+        const input = event;
+        if (!input || typeof input.sessionID !== "string" || !input.sessionID)
+          return;
+        await runtime.turnEnd({ sessionID: input.sessionID });
+      } catch (error) {
+        console.error("[colony] idle hook failed", error);
+      }
+    });
+  } catch (error) {
+    console.error("[colony] could not register the idle hook", error);
+  }
+}
+
 // plugin/src/reminder.ts
 var COLONY_INTENT = new RegExp([
   String.raw`\b(?:crea|crear|criad|monta|montar|lanza|lanzar|start|create|launch|spin\s*up)\b[^.!?\n]{0,40}\b(?:colonia|colony)\b`,
@@ -502,7 +523,9 @@ function registerPromptReminder(ctx, runtime) {
 }
 
 // plugin/src/runtime.ts
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
 
 // shared/tasks.ts
 var ID_ALPHABET = "0123456789abcdef";
@@ -1098,7 +1121,8 @@ class ColonyStore {
     return this.memberBySession(state, sessionID) ?? null;
   }
   async snapshot(bridge) {
-    await this.reload();
+    if (!this.state)
+      await this.reload();
     if (!this.state) {
       const empty = {
         version: 2,
@@ -1989,6 +2013,7 @@ Use colony_start, then colony_add for the workers you need.`);
       if (!savedModels.queen && sessionModel) {
         await this.store.saveModels({ ...savedModels, queen: sessionModel });
       }
+      const sessionBase = await this.usageBaseline(sessionID);
       await this.store.mutate((next) => {
         next.queen = {
           sessionID,
@@ -1996,6 +2021,7 @@ Use colony_start, then colony_add for the workers you need.`);
           ...previousAgent ? { previousAgent } : {},
           ...inherited ? { model: formatModelRef(inherited) } : {}
         };
+        next.usageBase = { ...next.usageBase ?? {}, [sessionID]: sessionBase };
         if (args.goal)
           next.plan.goal = text(args.goal, 2000);
         this.store.addPost(next, "system", "system", `[colony] queen bound: "${next.title}"`);
@@ -2073,7 +2099,8 @@ Use colony_start, then colony_add for the workers you need.`);
         } catch (error) {
           if (isGitWorktreeError(error)) {
             shared = true;
-            worktreeRefusal = errorText(error);
+            const hostReason = errorText(error).trim();
+            worktreeRefusal = await worktreeRefusalReason(state.projectDir) ?? (hostReason && hostReason !== "Error" ? hostReason : "the host gave no reason");
           } else {
             throw error;
           }
@@ -2172,37 +2199,51 @@ Use colony_start, then colony_add for the workers you need.`);
         report = await this.store.lastAssistantText(sessionID);
       }
     }
-    const movedToReview = await this.store.mutate((next) => {
+    const settled = await this.store.mutate((next) => {
       const current = next.members[name];
       if (!current)
-        return null;
+        return {};
+      const before = current.status;
       current.status = "waiting";
       current.lastTurnAt ??= Date.now();
       current.updatedAt = Date.now();
-      if (!report || report === current.lastReport)
-        return null;
-      current.lastReport = text(report, 2000);
-      current.lastReportAt = Date.now();
+      const fresh = Boolean(report) && report !== current.lastReport;
+      if (fresh) {
+        current.lastReport = text(report, 2000);
+        current.lastReportAt = Date.now();
+      }
       const task = current.taskID ? next.tasks.find((item) => item.id === current.taskID) : undefined;
       if (task && (task.status === "todo" || task.status === "doing")) {
-        const summary = text(report, 4000);
-        const nextTask = {
-          ...task,
-          status: "review",
-          report: { outcome: "completed", summary, files: [], tests: [], at: Date.now() },
-          reportedAt: Date.now(),
-          updatedAt: Date.now()
-        };
+        if (fresh) {
+          const summary = text(report, 4000);
+          const nextTask = {
+            ...task,
+            status: "review",
+            report: { outcome: "completed", summary, files: [], tests: [], at: Date.now() },
+            reportedAt: Date.now(),
+            updatedAt: Date.now()
+          };
+          next.tasks = next.tasks.map((item) => item.id === nextTask.id ? nextTask : item);
+          this.store.addPost(next, name, "report", `${nextTask.id} [completed] ${summary}`);
+          return { review: nextTask.id };
+        }
+        if (interrupted)
+          return {};
+        const note = `@${name} finished without a report (${before === "starting" ? "never started" : before})`;
+        const nextTask = { ...task, status: "cancelled", reviewNote: note, updatedAt: Date.now() };
         next.tasks = next.tasks.map((item) => item.id === nextTask.id ? nextTask : item);
-        this.store.addPost(next, name, "report", `${nextTask.id} [completed] ${summary}`);
-        return nextTask.id;
-      } else if (!task) {
+        this.store.addPost(next, name, "system", `[no-report] ${nextTask.id} ${note}`);
+        return { cancelled: nextTask.id };
+      }
+      if (fresh && !task) {
         this.store.addPost(next, name, "report", current.lastReport);
       }
-      return null;
+      return {};
     });
-    if (movedToReview) {
-      await this.notifyQueen(`${movedToReview} completed. Review with colony_review or read with colony_tasks.`, `Colony ${movedToReview}`, `task-review:${movedToReview}`);
+    if (settled.review) {
+      await this.notifyQueen(`${settled.review} completed. Review with colony_review or read with colony_tasks.`, `Colony ${settled.review}`, `task-review:${settled.review}`);
+    } else if (settled.cancelled) {
+      await this.notifyQueen(`${settled.cancelled} ended with no report. Check the worker's session; the work may exist on disk. Reassign with colony_spawn or close it.`, `Colony ${settled.cancelled} has no report`, `task-noreport:${settled.cancelled}`);
     }
     this.changed();
   }
@@ -3239,6 +3280,14 @@ function isGitWorktreeError(error) {
   }).join(" ").toLowerCase();
   return text.includes("not a git repository") || text.includes("no es un repositorio git") || text.includes("no es un repositorio") || text.includes("not inside a git repository") || text.includes("repository does not exist") || text.includes("is not a git command") || text.includes("worktree");
 }
+async function worktreeRefusalReason(directory) {
+  try {
+    const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "--is-inside-work-tree"], { timeout: 5000 });
+    return stdout.trim() === "true" ? null : `${directory} is not inside a git working tree`;
+  } catch {
+    return `${directory} is not a git repository`;
+  }
+}
 function eventSessionID(event) {
   const properties = event.properties ?? {};
   const data = event.data ?? {};
@@ -3624,6 +3673,7 @@ var src_default = {
     await registerTools(ctx, runtime);
     await registerGates(ctx, runtime);
     registerPromptReminder(ctx, runtime);
+    await registerIdleHook(ctx, runtime);
     runtime.refreshLanguage();
     if (canonical) {
       const bridge = await startBridge(ctx, runtime, store);

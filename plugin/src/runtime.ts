@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
 import type { Member, MemberStatus, Post, ColonySnapshot, ColonyState, Task, ToolResult } from "../../shared/types.ts";
 import { applyReport, applyReview, newTaskID, normalizeReport, normalizeTaskID, openTasks, type ReportInput, type ReviewDecision } from "../../shared/tasks.ts";
 import { POST_FULL_MAX, POST_PREVIEW_CHARS, READ_DEFAULT_LIMIT, STATUS_POST_LIMIT, clip, compactPost, type CompactPost } from "../../shared/compact.ts";
@@ -376,6 +378,12 @@ export class ColonyRuntime {
       if (!savedModels.queen && sessionModel) {
         await this.store.saveModels({ ...savedModels, queen: sessionModel });
       }
+      // The real start path is this one, not `createQueen`: a colony started
+      // from a session binds here. It recorded no baseline, so the overview
+      // read the session's whole history as the colony's spend. Measured on a
+      // run through this path: usageBase held only the worker's session and the
+      // queen's own cost was never subtracted.
+      const sessionBase = await this.usageBaseline(sessionID);
       await this.store.mutate((next) => {
         next.queen = {
           sessionID,
@@ -383,6 +391,7 @@ export class ColonyRuntime {
           ...(previousAgent ? { previousAgent } : {}),
           ...(inherited ? { model: formatModelRef(inherited) } : {}),
         };
+        next.usageBase = { ...(next.usageBase ?? {}), [sessionID]: sessionBase };
         if (args.goal) next.plan.goal = text(args.goal, 2_000);
         this.store.addPost(next, "system", "system", `[colony] queen bound: "${next.title}"`);
       });
@@ -471,13 +480,16 @@ export class ColonyRuntime {
         } catch (error) {
           if (isGitWorktreeError(error)) {
             shared = true;
-            // Keep the host's own words. "no git worktree available" is the
-            // only thing a reader saw, and it is the same sentence for "this is
-            // not a git repository" and for a host that refused for its own
-            // reason. Measured: a verifier landed in the shared checkout in a
-            // clean git repo where `git worktree add` twice in a row works, so
-            // the reason was invisible.
-            worktreeRefusal = errorText(error);
+            // Say the actionable fact when there is one. Measured on a real
+            // colony: five workers shared one checkout and the board said "the
+            // host refused, no reason given"; the project folder was
+            // /home/lukemotion, which is not a git repository, so no worktree
+            // could ever exist there. The host's own words are kept when the
+            // folder is a repo and it refused for its own reason.
+            const hostReason = errorText(error).trim();
+            worktreeRefusal =
+              (await worktreeRefusalReason(state.projectDir)) ??
+              (hostReason && hostReason !== "Error" ? hostReason : "the host gave no reason");
           } else {
             throw error;
           }
@@ -626,42 +638,66 @@ export class ColonyRuntime {
     // colony_report does. Without this, a worker that answered without calling
     // colony_report left its task in review with nobody told, and the colony
     // sat waiting on a report the queen never heard about.
-    const movedToReview = await this.store.mutate<string | null>((next) => {
+    const settled = await this.store.mutate<{ review?: string; cancelled?: string }>((next) => {
       const current = next.members[name];
-      if (!current) return null;
+      if (!current) return {};
+      const before = current.status;
       current.status = "waiting";
       current.lastTurnAt ??= Date.now();
       current.updatedAt = Date.now();
-      if (!report || report === current.lastReport) return null;
-      current.lastReport = text(report, 2_000);
-      current.lastReportAt = Date.now();
+      const fresh = Boolean(report) && report !== current.lastReport;
+      if (fresh) {
+        current.lastReport = text(report, 2_000);
+        current.lastReportAt = Date.now();
+      }
       const task = current.taskID ? next.tasks.find((item) => item.id === current.taskID) : undefined;
       if (task && (task.status === "todo" || task.status === "doing")) {
-        // The worker answered without calling colony_report: treat its last
-        // answer as an implicit report so the task still reaches review.
-        const summary = text(report, 4_000);
-        const nextTask: Task = {
-          ...task,
-          status: "review",
-          report: { outcome: "completed", summary, files: [], tests: [], at: Date.now() },
-          reportedAt: Date.now(),
-          updatedAt: Date.now(),
-        };
+        if (fresh) {
+          // The worker answered without calling colony_report: treat its last
+          // answer as an implicit report so the task still reaches review.
+          const summary = text(report, 4_000);
+          const nextTask: Task = {
+            ...task,
+            status: "review",
+            report: { outcome: "completed", summary, files: [], tests: [], at: Date.now() },
+            reportedAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          next.tasks = next.tasks.map((item) => (item.id === nextTask.id ? nextTask : item));
+          this.store.addPost(next, name, "report", `${nextTask.id} [completed] ${summary}`);
+          return { review: nextTask.id };
+        }
+        // The turn ended and said nothing. The task stayed "doing" for good and
+        // nobody was told: measured on a real verifier that ran to the step cap,
+        // whose forced final message was empty. Its work existed on disk and the
+        // colony waited on a report that was never coming. A stop is not an
+        // interruption the queen caused, so it must reach her like a report
+        // would: closed, with the reason, on the board and in her context.
+        if (interrupted) return {};
+        const note = `@${name} finished without a report (${before === "starting" ? "never started" : before})`;
+        const nextTask: Task = { ...task, status: "cancelled", reviewNote: note, updatedAt: Date.now() };
         next.tasks = next.tasks.map((item) => (item.id === nextTask.id ? nextTask : item));
-        this.store.addPost(next, name, "report", `${nextTask.id} [completed] ${summary}`);
-        return nextTask.id;
-      } else if (!task) {
-        this.store.addPost(next, name, "report", current.lastReport);
+        this.store.addPost(next, name, "system", `[no-report] ${nextTask.id} ${note}`);
+        return { cancelled: nextTask.id };
+      }
+      if (fresh && !task) {
+        this.store.addPost(next, name, "report", current.lastReport!);
       }
       // When the task is already in review or done, the structured report is
       // canonical; posting the transcript again would duplicate it.
-      return null;
+      return {};
     });
-    if (movedToReview) {
+    if (settled.review) {
       await this.notifyQueen(
-        `${movedToReview} completed. Review with colony_review or read with colony_tasks.`,
-        `Colony ${movedToReview}`,
-        `task-review:${movedToReview}`,
+        `${settled.review} completed. Review with colony_review or read with colony_tasks.`,
+        `Colony ${settled.review}`,
+        `task-review:${settled.review}`,
+      );
+    } else if (settled.cancelled) {
+      await this.notifyQueen(
+        `${settled.cancelled} ended with no report. Check the worker's session; the work may exist on disk. Reassign with colony_spawn or close it.`,
+        `Colony ${settled.cancelled} has no report`,
+        `task-noreport:${settled.cancelled}`,
       );
     }
     this.changed();
@@ -1894,6 +1930,24 @@ export function isGitWorktreeError(error: unknown): boolean {
     text.includes("is not a git command") ||
     text.includes("worktree")
   );
+}
+
+/**
+ * Why no worktree can exist in this folder, in words a reader can act on.
+ *
+ * The host's own refusal carried no message for a real colony, so five workers
+ * were told "the host refused, no reason given" and shared one checkout. The
+ * project folder in that run was `/home/lukemotion`, which is not a git
+ * repository: no worktree is possible there, and the answer is to start the
+ * colony in the project. This asks git, which is the same tool the host uses.
+ */
+export async function worktreeRefusalReason(directory: string): Promise<string | null> {
+  try {
+    const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "--is-inside-work-tree"], { timeout: 5_000 });
+    return stdout.trim() === "true" ? null : `${directory} is not inside a git working tree`;
+  } catch {
+    return `${directory} is not a git repository`;
+  }
 }
 
 export function eventSessionID(event: PluginEvent): string | null {

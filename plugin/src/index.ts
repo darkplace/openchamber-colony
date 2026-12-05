@@ -3,6 +3,7 @@ import path from "node:path";
 import { ensureAgents } from "./agents.ts";
 import { startBridge } from "./bridge.ts";
 import { registerPermissionGate } from "./permissions.ts";
+import { registerIdleHook } from "./idle.ts";
 import { registerPromptReminder } from "./reminder.ts";
 import { ColonyRuntime } from "./runtime.ts";
 import { ColonyStore } from "./store.ts";
@@ -30,6 +31,7 @@ export default {
     await registerTools(ctx, runtime);
     await registerGates(ctx, runtime);
     registerPromptReminder(ctx, runtime);
+    await registerIdleHook(ctx, runtime);
     // Load the project's language before the first turn can ask for it.
     void runtime.refreshLanguage();
 

@@ -410,7 +410,14 @@ export class ColonyStore {
   }
 
   async snapshot(bridge?: { port: number; canonical: string; projectID: string }): Promise<ColonySnapshot> {
-    await this.reload();
+    // `usage` is derived from the host and never written to storage, because it
+    // changes on every read and storing it would make an idle colony write in a
+    // loop. Reloading here threw it away: `state()` refreshes it and then this
+    // call replaced the state with the stored copy, so every snapshot carried
+    // `usage: {}` and the overview showed $0.00 on a colony that had spent.
+    // A caller that needs the stored copy reloads first; this only loads when
+    // nothing is in memory yet.
+    if (!this.state) await this.reload();
     if (!this.state) {
       const empty: ColonyState = {
         version: 2,

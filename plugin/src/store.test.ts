@@ -628,4 +628,18 @@ describe("a colony's spend is its own, not the chat's history", () => {
     await store.refresh();
     expect(store.state!.usage!.ses_q!.cost).toBeCloseTo(3.71, 5);
   });
+
+  test("the snapshot keeps the usage it just refreshed", async () => {
+    // `state()` refreshes and then takes a snapshot. The snapshot used to reload
+    // from storage first, and `usage` is never stored (it would rewrite the
+    // colony on every read), so it always came back empty. Measured end to end:
+    // the sessions had cost $0.016 and $0.009 in the host's own table while the
+    // overview printed $0.00.
+    const { store } = storeWith();
+    await store.ensure("Usage");
+    await store.mutate((state) => { state.queen = { sessionID: "ses_q", title: "Q" }; });
+    await store.refresh();
+    const snapshot = await store.snapshot();
+    expect(snapshot.usage?.ses_q?.cost).toBeCloseTo(3.71, 5);
+  });
 });

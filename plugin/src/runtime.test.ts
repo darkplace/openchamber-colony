@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ColonyRuntime } from "./runtime.ts";
+import { ColonyRuntime, worktreeRefusalReason } from "./runtime.ts";
 import { ColonyStore } from "./store.ts";
 import { registerPermissionGate } from "./permissions.ts";
 import type { PluginContext } from "./types.ts";
@@ -1243,5 +1244,107 @@ describe("closing a colony stops the queen too", () => {
     // The user keeps their session; only the workers are archived.
     expect(archived).toContain("ses_alpha");
     expect(archived).not.toContain("ses_queen");
+  });
+});
+
+describe("a turn that ends without a report is told, not left silent", () => {
+  async function workerWithoutReport(): Promise<{ rt: ColonyRuntime; store: ColonyStore; prompts: string[] }> {
+    const dir = await tempDir();
+    const { rt, store, prompts } = harness(dir);
+    await store.ensure("Silence");
+    await store.mutate((state) => {
+      state.queen = { sessionID: "ses_queen", title: "Colony Queen" };
+      state.members.verifier = {
+        name: "verifier",
+        role: "verifier",
+        sessionID: "ses_verifier",
+        parentID: "ses_queen",
+        worktree: dir,
+        agent: "colony-worker",
+        color: "#7bc96f",
+        task: "verify everything",
+        taskID: "TASK-000001",
+        status: "working",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.tasks.push({
+        id: "TASK-000001",
+        title: "verify everything",
+        description: "verify everything",
+        status: "doing",
+        owner: "verifier",
+        createdBy: "queen",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    });
+    return { rt, store, prompts };
+  }
+
+  test("the task closes with a reason and the queen hears about it", async () => {
+    // Measured on a real verifier: it ran to the step cap, its forced final
+    // message was empty, no execution.* event arrived, and its task stayed
+    // "doing" for good while the colony waited for a report nobody sent.
+    const { rt, store, prompts } = await workerWithoutReport();
+    await rt.turnEnd({ sessionID: "ses_verifier", summary: "" });
+    const task = store.state?.tasks.find((item) => item.id === "TASK-000001");
+    expect(task?.status).not.toBe("doing");
+    expect(task?.status).toBe("cancelled");
+    expect(task?.reviewNote).toContain("without a report");
+    expect(prompts.join("\n")).toMatch(/ended with no report/);
+    expect(store.state?.board.some((post) => post.kind === "system" && post.text.includes("[no-report]"))).toBe(true);
+  });
+
+  test("an interruption the host reports is not treated as a silent finish", async () => {
+    // `finish` interrupts the workers itself. That turn ends without a report by
+    // design and must not wake the queen about a colony that is closing.
+    const { rt, store, prompts } = await workerWithoutReport();
+    await rt.handleEvent({ type: "session.execution.interrupted", properties: { sessionID: "ses_verifier" } } as never);
+    const task = store.state?.tasks.find((item) => item.id === "TASK-000001");
+    expect(task?.status).toBe("doing");
+    expect(prompts.join("\n")).not.toMatch(/ended with no report/);
+  });
+});
+
+
+describe("the real start path measures the colony's own spend", () => {
+  test("binding a queen from a session records her starting totals", async () => {
+    // `createQueen` recorded a baseline but `startFromTool` did not, and that is
+    // the path every colony started from a chat takes. Measured on a real run:
+    // usageBase held only the worker's session, so the queen's lifetime cost
+    // ($3.71, the chat's own history) was read as the colony's spend.
+    const dir = await tempDir();
+    const { rt, store } = harness(dir);
+    await rt.startFromTool("ses_queen_chat", { title: "From a chat" });
+    expect(store.state?.queen?.sessionID).toBe("ses_queen_chat");
+    expect(store.state?.usageBase?.["ses_queen_chat"]).toBeDefined();
+  });
+});
+
+describe("a worktree fallback says why", () => {
+  test("a folder outside git is named, not left as a refusal with no reason", async () => {
+    const dir = await tempDir();
+    expect(await worktreeRefusalReason(dir)).toContain("not a git repository");
+  });
+
+  test("a git repository has no such reason", async () => {
+    const dir = await tempDir();
+    execFileSync("git", ["init", "-q", dir]);
+    expect(await worktreeRefusalReason(dir)).toBeNull();
+  });
+
+  test("the spawn post carries the reason", async () => {
+    // Measured on a real colony: five workers shared one checkout and the board
+    // said "the host refused, no reason given". The project folder was not a
+    // git repository, which is the fact the reader needed.
+    const dir = await tempDir();
+    const { rt, store } = harness(dir);
+    await store.ensure("No repo");
+    await store.mutate((state) => { state.queen = { sessionID: "ses_queen", title: "Q" }; });
+    await rt.addWorker({ name: "alpha", task: "measure", role: "worker", workspace: "branch" });
+    const post = store.state?.board.find((item) => item.text.includes("[spawn]"));
+    expect(post?.text).toContain("is not a git repository");
+    expect(post?.text).not.toContain("no reason given");
   });
 });

@@ -74,6 +74,9 @@ Rules:
 - Do not ask the user: you run in a child session nobody is reading, so a
   question would hang. Report outcome "blocked" with the exact question in the
   summary; the queen asks it in the session the user is looking at.
+- Write the deliverable before you finish reasoning: the file or table you were
+  asked for, and a report as soon as the answer is solid. A turn can end before
+  you expect it; work that exists only in your reasoning is lost with it.
 - When done, call colony_report with that taskID, outcome "completed", a summary, and the files/tests used to verify it.
 - If blocked, call colony_report with outcome "blocked" and what you need. Do not guess. An implicit report is taken from your last answer if you forget.
 
@@ -118,7 +121,12 @@ export async function ensureAgents(ctx: PluginContext): Promise<void> {
     agent.mode = "primary";
     agent.hidden = false;
     agent.system = QUEEN_SYSTEM;
-    agent.steps = 32;
+    // No step cap. The host stops a turn when the model stops calling tools;
+    // `steps` only forces a text-only answer when a budget runs out. Measured
+    // on a real verifier: 48 steps cut it after it had verified everything, its
+    // forced final message was empty, and its task was left in "doing" with no
+    // report. The cap was our own choice, not the host's requirement.
+    delete agent.steps;
     agent.color = "#d4af37";
     agent.permissions = mergeRules(agent.permissions, [
       { action: "edit", resource: "**", effect: "deny" },
@@ -138,7 +146,7 @@ export async function ensureAgents(ctx: PluginContext): Promise<void> {
     agent.mode = "subagent";
     agent.hidden = false;
     agent.system = WORKER_SYSTEM;
-    agent.steps = 48;
+    delete agent.steps;
     agent.color = "#e0a84f";
     agent.permissions = mergeRules(agent.permissions, [
       { action: "edit", resource: "**", effect: "allow" },

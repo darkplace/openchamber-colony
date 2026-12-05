@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { QUEEN_PERMISSIONS, QUEEN_SYSTEM, WORKER_PERMISSIONS } from "./agents.ts";
+import type { PluginContext } from "./types.ts";
+import { QUEEN_PERMISSIONS, QUEEN_SYSTEM, WORKER_PERMISSIONS, ensureAgents } from "./agents.ts";
 
 function effectFor(rules: typeof QUEEN_PERMISSIONS, action: string): string | undefined {
   // Last match wins: that is how the host merges a permission list.
@@ -70,5 +71,40 @@ describe("the queen keeps shell and the web, and loses only edit", () => {
     const transform = source.slice(source.indexOf("await updateAgent(ctx, QUEEN_AGENT"));
     expect(transform).toContain('{ action: "shell", resource: "*", effect: "allow" }');
     expect(transform).toContain('{ action: "websearch", resource: "*", effect: "allow" }');
+  });
+});
+
+function harness(): { ctx: PluginContext; agents: Record<string, Record<string, unknown>> } {
+  const agents: Record<string, Record<string, unknown>> = {
+    "colony-queen": { name: "Colony Queen", steps: 32 },
+    "colony-worker": { name: "Colony Worker", steps: 48 },
+  };
+  const ctx = {
+    agent: {
+      transform: async (fn: (editor: unknown) => void) => {
+        fn({
+          update: (id: string, apply: (agent: Record<string, unknown>) => void) => {
+            apply(agents[id] ?? {});
+          },
+          remove: () => undefined,
+        });
+      },
+    },
+  } as unknown as PluginContext;
+  return { ctx, agents };
+}
+
+describe("no colony agent carries a step cap", () => {
+  test("a cap written by an older version is removed when the extension loads", async () => {
+    // The cap was ours, not the host's. Measured on a real verifier: 48 steps
+    // cut it after it had verified everything, the host forced a text-only
+    // answer that came back empty, and its task was left with no report. The
+    // host stops a turn when the model stops calling tools; it needs no cap
+    // from us. Deleting the key matters because an already-loaded agent keeps
+    // whatever the previous version set.
+    const { ctx, agents } = harness();
+    await ensureAgents(ctx);
+    expect("steps" in (agents["colony-queen"] ?? {})).toBe(false);
+    expect("steps" in (agents["colony-worker"] ?? {})).toBe(false);
   });
 });
