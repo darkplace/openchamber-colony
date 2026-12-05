@@ -524,6 +524,8 @@ function readQuestion(event, content) {
   const firstField = fields[0];
   const heading = String(content?.ask?.title ?? "").trim();
   const title = heading || firstField?.title?.trim() || "";
+  if (!title && fields.length === 0)
+    return null;
   return {
     sessionId,
     formId,

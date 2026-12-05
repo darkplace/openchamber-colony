@@ -1,6 +1,6 @@
 {
   "name": "@darkplace/openchamber-colony",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "An OpenChamber extension that runs a colony of agents: a queen that plans and reviews, workers with their own worktree, and a shared board.",
@@ -39,7 +39,8 @@
           "question-asked",
           "turn-finished",
           "turn-failed"
-        ]
+        ],
+        "content": true
       },
       "instructions": true,
       "capabilities": [
