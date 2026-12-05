@@ -497,6 +497,32 @@ function rankSummaries(list) {
   });
 }
 
+// service/marks.ts
+import fs2 from "node:fs/promises";
+import path3 from "node:path";
+var MARK_ICON = "question-answer-line";
+function markedStateDir() {
+  return process.env.OPENCHAMBER_SERVICE_DATA_DIR || path3.join(process.env.HOME ?? "", ".local", "state", "openchamber-colony");
+}
+function markedFilePath(dir = markedStateDir()) {
+  return path3.join(dir, "marked.json");
+}
+async function readMarkedSessions(dir = markedStateDir()) {
+  try {
+    const raw = JSON.parse(await fs2.readFile(markedFilePath(dir), "utf8"));
+    return Array.isArray(raw.sessions) ? raw.sessions.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+async function writeMarkedSessions(sessions, dir = markedStateDir()) {
+  try {
+    const file = markedFilePath(dir);
+    await fs2.mkdir(path3.dirname(file), { recursive: true });
+    await fs2.writeFile(file, JSON.stringify({ sessions }), "utf8");
+  } catch {}
+}
+
 // service/questions.ts
 function readQuestion(event, content) {
   if (event.type !== "question-asked")
@@ -761,18 +787,18 @@ function readDecision(answers) {
 }
 
 // shared/openchamber-jev.ts
-import fs3 from "node:fs";
-import path4 from "node:path";
+import fs4 from "node:fs";
+import path5 from "node:path";
 
 // shared/credentials.ts
-import fs2 from "node:fs";
+import fs3 from "node:fs";
 import os from "node:os";
-import path3 from "node:path";
+import path4 from "node:path";
 function opencodeDataDir() {
   const configured = (process.env.OPENCODE_DATA_DIR ?? "").trim();
   if (configured)
     return configured;
-  return path3.join(os.homedir(), ".local", "share", "opencode");
+  return path4.join(os.homedir(), ".local", "share", "opencode");
 }
 function loadSqlite() {
   try {
@@ -826,7 +852,7 @@ function projectCredential(raw) {
   return null;
 }
 function readCredentialsFromDb(file) {
-  if (!fs2.existsSync(file))
+  if (!fs3.existsSync(file))
     return null;
   const sqlite = loadSqlite();
   if (!sqlite)
@@ -856,7 +882,7 @@ function readCredentialsFromDb(file) {
 }
 function readLegacyAuthFile(file) {
   try {
-    const text = fs2.readFileSync(file, "utf8").trim();
+    const text = fs3.readFileSync(file, "utf8").trim();
     if (!text)
       return {};
     const parsed = JSON.parse(text);
@@ -873,11 +899,11 @@ function readLegacyAuthFile(file) {
 }
 function readOpencodeCredentials() {
   const dir = opencodeDataDir();
-  const dbFile = path3.join(dir, (process.env.OPENCODE_DB ?? "").trim() || "opencode.db");
+  const dbFile = path4.join(dir, (process.env.OPENCODE_DB ?? "").trim() || "opencode.db");
   const fromDb = readCredentialsFromDb(dbFile);
   if (fromDb)
     return fromDb;
-  return readLegacyAuthFile(path3.join(dir, "auth.json")) ?? {};
+  return readLegacyAuthFile(path4.join(dir, "auth.json")) ?? {};
 }
 function providerKey(providerId) {
   const credentials = readOpencodeCredentials();
@@ -935,11 +961,11 @@ function openchamberDataDir() {
   const configured = (process.env.OPENCHAMBER_DATA_DIR ?? "").trim();
   if (configured)
     return configured;
-  return path4.join(process.env.HOME ?? "", ".config", "openchamber");
+  return path5.join(process.env.HOME ?? "", ".config", "openchamber");
 }
 function readJson(file) {
   try {
-    const text = fs3.readFileSync(file, "utf8").trim();
+    const text = fs4.readFileSync(file, "utf8").trim();
     if (!text)
       return null;
     const parsed = JSON.parse(text);
@@ -949,13 +975,13 @@ function readJson(file) {
   }
 }
 function configuredSource(dir) {
-  const raw = readJson(path4.join(dir, "classification.json"));
+  const raw = readJson(path5.join(dir, "classification.json"));
   const source = typeof raw?.source === "string" ? raw.source.trim() : "";
   return OPENCHAMBER_SOURCES.includes(source) ? source : null;
 }
 function typesafeKey(dir) {
   for (const name of ["routing-auth.json", "classification-auth.json"]) {
-    const raw = readJson(path4.join(dir, name));
+    const raw = readJson(path5.join(dir, name));
     const value = typeof raw?.token === "string" ? raw.token : typeof raw?.key === "string" ? raw.key : "";
     if (value.trim())
       return value.trim();
@@ -963,7 +989,7 @@ function typesafeKey(dir) {
   return null;
 }
 function customEndpoint(dir) {
-  const raw = readJson(path4.join(dir, "classifier-endpoint.json"));
+  const raw = readJson(path5.join(dir, "classifier-endpoint.json"));
   if (!raw || typeof raw.url !== "string")
     return null;
   const base = normalizeCustomEndpoint(raw.url);
@@ -1007,7 +1033,7 @@ function resolveOpenChamber() {
     return { provider: TYPESAFE_JEV, source: effective, selected, key: ownTypesafe, reason: null };
   }
   if (effective === "custom" && custom) {
-    const raw = readJson(path4.join(dir, "classifier-endpoint.json"));
+    const raw = readJson(path5.join(dir, "classifier-endpoint.json"));
     const key = raw && typeof raw.key === "string" && raw.key.trim() ? raw.key.trim() : null;
     return { provider: custom, source: effective, selected, key, reason: null };
   }
@@ -1110,10 +1136,10 @@ async function scoreReport(resolved, input, fetchImpl = fetch) {
 // service/main.ts
 import { execFile } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
-import fs4 from "node:fs/promises";
+import fs5 from "node:fs/promises";
 import http from "node:http";
 import os2 from "node:os";
-import path5 from "node:path";
+import path6 from "node:path";
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var PORT = Number(process.env.OPENCHAMBER_SERVICE_PORT ?? 0);
@@ -1131,12 +1157,12 @@ var pendingEmit = new Map;
 var exportChunks = new Map;
 var lastEmit = 0;
 function bridgesDir() {
-  return path5.join(os2.homedir(), ".local", "state", "openchamber-colony", "bridges");
+  return path6.join(os2.homedir(), ".local", "state", "openchamber-colony", "bridges");
 }
 async function readBridges() {
   let names = [];
   try {
-    names = await fs4.readdir(bridgesDir());
+    names = await fs5.readdir(bridgesDir());
   } catch {
     return [];
   }
@@ -1145,7 +1171,7 @@ async function readBridges() {
     if (!name.endsWith(".json"))
       continue;
     try {
-      const raw = JSON.parse(await fs4.readFile(path5.join(bridgesDir(), name), "utf8"));
+      const raw = JSON.parse(await fs5.readFile(path6.join(bridgesDir(), name), "utf8"));
       if (typeof raw.port !== "number" || typeof raw.token !== "string" || typeof raw.canonical !== "string" || typeof raw.projectID !== "string" || typeof raw.directory !== "string") {
         continue;
       }
@@ -1162,7 +1188,7 @@ async function readBridges() {
       if (alive)
         bridges.push(raw);
       else
-        await fs4.unlink(path5.join(bridgesDir(), name)).catch(() => {
+        await fs5.unlink(path6.join(bridgesDir(), name)).catch(() => {
           return;
         });
     } catch {}
@@ -1176,7 +1202,7 @@ async function canonicalOf(directory) {
     });
     const common = stdout.trim();
     if (common)
-      return path5.dirname(common);
+      return path6.dirname(common);
   } catch {}
   try {
     const { stdout } = await execFileAsync("git", ["-C", directory, "rev-parse", "--show-toplevel"], { timeout: 5000 });
@@ -1198,8 +1224,8 @@ async function findBridge(directory) {
   const byCanonical = all.find((bridge) => samePath(bridge.canonical, canonical));
   if (byCanonical)
     return byCanonical;
-  const resolved = path5.resolve(canonical);
-  const inside = all.map((bridge) => ({ bridge, root: path5.resolve(bridge.canonical) })).filter(({ root }) => resolved === root || resolved.startsWith(root + path5.sep)).sort((a, b) => b.root.length - a.root.length);
+  const resolved = path6.resolve(canonical);
+  const inside = all.map((bridge) => ({ bridge, root: path6.resolve(bridge.canonical) })).filter(({ root }) => resolved === root || resolved.startsWith(root + path6.sep)).sort((a, b) => b.root.length - a.root.length);
   return inside[0]?.bridge ?? null;
 }
 async function pluginFetch(bridge, route, init = {}, timeoutMs = 12000) {
@@ -1436,20 +1462,20 @@ async function finishExport(body) {
     throw new Error("The export is not a GIF");
   const mode = body.mode === "mentions" ? "mentions" : "nest";
   const name = `colony-${mode}-${exportStamp()}.gif`;
-  const dir = path5.join(bridge.directory, ".openchamber", "exports");
-  await fs4.mkdir(dir, { recursive: true });
-  const target = path5.join(dir, name);
-  await fs4.writeFile(target, data);
+  const dir = path6.join(bridge.directory, ".openchamber", "exports");
+  await fs5.mkdir(dir, { recursive: true });
+  const target = path6.join(dir, name);
+  await fs5.writeFile(target, data);
   exportChunks.delete(id);
   return { path: target, name, bytes: data.length };
 }
 function settingsFile() {
-  const dir = process.env.OPENCHAMBER_SERVICE_DATA_DIR || path5.join(os2.homedir(), ".local", "state", "openchamber-colony");
-  return path5.join(dir, "decision.json");
+  const dir = process.env.OPENCHAMBER_SERVICE_DATA_DIR || path6.join(os2.homedir(), ".local", "state", "openchamber-colony");
+  return path6.join(dir, "decision.json");
 }
 async function readDecisionSettings() {
   try {
-    const raw = JSON.parse(await fs4.readFile(settingsFile(), "utf8"));
+    const raw = JSON.parse(await fs5.readFile(settingsFile(), "utf8"));
     const enabled = raw.enabled !== undefined ? raw.enabled === true || raw.enabled === "true" : Boolean(raw.source && raw.source !== "off");
     return { enabled: String(enabled) };
   } catch {
@@ -1487,8 +1513,8 @@ async function decisionStatus() {
 }
 async function writeDecisionSettings(next) {
   const file = settingsFile();
-  await fs4.mkdir(path5.dirname(file), { recursive: true });
-  await fs4.writeFile(file, `${JSON.stringify({ enabled: Boolean(next.enabled) }, null, 2)}
+  await fs5.mkdir(path6.dirname(file), { recursive: true });
+  await fs5.writeFile(file, `${JSON.stringify({ enabled: Boolean(next.enabled) }, null, 2)}
 `, "utf8");
 }
 var activeSessions = new Map;
@@ -1516,14 +1542,14 @@ async function syncMarks() {
   const marked = new Set;
   for (const question of pendingQuestions) {
     try {
-      await host.setMark({ sessionId: question.sessionId }, { icon: "question", tone: "warning", text: markText(question) });
+      await host.setMark({ sessionId: question.sessionId }, { icon: MARK_ICON, tone: "warning", text: markText(question) });
       marked.add(question.sessionId);
     } catch (error) {
       console.error("[colony] could not mark the session", error);
     }
   }
-  const previous = marksApplied;
-  marksApplied = marked;
+  const previous = await readMarkedSessions();
+  await writeMarkedSessions([...marked]);
   for (const sessionId of previous) {
     if (marked.has(sessionId))
       continue;
@@ -1532,7 +1558,6 @@ async function syncMarks() {
     } catch {}
   }
 }
-var marksApplied = new Set;
 var QUESTION_GRACE_MS = 60000;
 function constantTimeEqual(actual, expected) {
   const left = createHash("sha256").update(actual ?? "").digest();
@@ -1683,16 +1708,16 @@ var server = http.createServer((req, res) => {
         const dir = url.searchParams.get("directory") || "";
         if (dir) {
           try {
-            const file = path5.join(dir, ".openchamber", "colony.json");
-            await fs4.mkdir(path5.dirname(file), { recursive: true });
+            const file = path6.join(dir, ".openchamber", "colony.json");
+            await fs5.mkdir(path6.dirname(file), { recursive: true });
             let existing = {};
             try {
-              existing = JSON.parse(await fs4.readFile(file, "utf8"));
+              existing = JSON.parse(await fs5.readFile(file, "utf8"));
             } catch {
               existing = {};
             }
             const { decision: _previous, ...rest } = existing;
-            await fs4.writeFile(file, `${JSON.stringify({ ...rest, version: 1, decision: { enabled: body.enabled === true }, updatedAt: Date.now() }, null, 2)}
+            await fs5.writeFile(file, `${JSON.stringify({ ...rest, version: 1, decision: { enabled: body.enabled === true }, updatedAt: Date.now() }, null, 2)}
 `, "utf8");
           } catch (error) {
             console.error("Failed to publish the decision switch:", error?.message ?? error);
@@ -1708,10 +1733,10 @@ var server = http.createServer((req, res) => {
           send(400, { ok: false, error: "directory is required" });
           return;
         }
-        const file = path5.join(dir, ".openchamber", "colony.json");
+        const file = path6.join(dir, ".openchamber", "colony.json");
         if (req.method === "GET") {
           try {
-            const raw = JSON.parse(await fs4.readFile(file, "utf8"));
+            const raw = JSON.parse(await fs5.readFile(file, "utf8"));
             send(200, { status: "ok", models: raw.models ?? null, language: raw.language ?? null });
           } catch {
             send(200, { status: "ok", models: null, language: null });
@@ -1729,14 +1754,14 @@ var server = http.createServer((req, res) => {
             models.rotation = body.rotation.filter((item) => typeof item === "string" && item.trim()).slice(0, 8);
           }
           try {
-            await fs4.mkdir(path5.dirname(file), { recursive: true });
+            await fs5.mkdir(path6.dirname(file), { recursive: true });
             let existing = {};
             try {
-              existing = JSON.parse(await fs4.readFile(file, "utf8"));
+              existing = JSON.parse(await fs5.readFile(file, "utf8"));
             } catch {
               existing = {};
             }
-            await fs4.writeFile(file, `${JSON.stringify({ ...existing, version: 1, models, updatedAt: Date.now() }, null, 2)}
+            await fs5.writeFile(file, `${JSON.stringify({ ...existing, version: 1, models, updatedAt: Date.now() }, null, 2)}
 `, "utf8");
             send(200, { ok: true, models });
           } catch (error) {
@@ -1751,10 +1776,10 @@ var server = http.createServer((req, res) => {
           send(400, { ok: false, error: "directory is required" });
           return;
         }
-        const file = path5.join(dir, ".openchamber", "colony.json");
+        const file = path6.join(dir, ".openchamber", "colony.json");
         if (req.method === "GET") {
           try {
-            const raw = JSON.parse(await fs4.readFile(file, "utf8"));
+            const raw = JSON.parse(await fs5.readFile(file, "utf8"));
             send(200, { status: "ok", language: raw.language ?? "en" });
           } catch {
             send(200, { status: "ok", language: "en" });
@@ -1765,14 +1790,14 @@ var server = http.createServer((req, res) => {
           const body = JSON.parse(await readBody() || "{}");
           const language = String(body.language ?? "en");
           try {
-            await fs4.mkdir(path5.dirname(file), { recursive: true });
+            await fs5.mkdir(path6.dirname(file), { recursive: true });
             let existing = {};
             try {
-              existing = JSON.parse(await fs4.readFile(file, "utf8"));
+              existing = JSON.parse(await fs5.readFile(file, "utf8"));
             } catch {
               existing = {};
             }
-            await fs4.writeFile(file, `${JSON.stringify({ ...existing, version: 1, language, updatedAt: Date.now() }, null, 2)}
+            await fs5.writeFile(file, `${JSON.stringify({ ...existing, version: 1, language, updatedAt: Date.now() }, null, 2)}
 `, "utf8");
             colonyLanguage = language;
             await applyColonyInstructions(dir, language);
@@ -1786,7 +1811,7 @@ var server = http.createServer((req, res) => {
       if (req.method === "GET" && url.pathname === "/settings") {
         const settingsDir = url.searchParams.get("directory");
         if (settingsDir) {
-          const raw = await fs4.readFile(path5.join(settingsDir, ".openchamber", "colony.json"), "utf8").then((text) => JSON.parse(text)).catch(() => ({ language: "en" }));
+          const raw = await fs5.readFile(path6.join(settingsDir, ".openchamber", "colony.json"), "utf8").then((text) => JSON.parse(text)).catch(() => ({ language: "en" }));
           colonyLanguage = raw.language ?? "en";
           await applyColonyInstructions(settingsDir, colonyLanguage);
         }
