@@ -1,6 +1,6 @@
 {
   "name": "@darkplace/openchamber-colony",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "description": "An OpenChamber extension that runs a colony of agents: a queen that plans and reviews, workers with their own worktree, and a shared board.",
@@ -45,6 +45,57 @@
       "instructions": true,
       "capabilities": [
         "sessions"
+      ],
+      "tools": [
+        {
+          "match": "colony_report",
+          "name": "Report",
+          "icon": "file-check-line",
+          "title": "{input.taskID}",
+          "subtitle": "{input.outcome}",
+          "output": "markdown"
+        },
+        {
+          "match": "colony_read",
+          "name": "Board",
+          "icon": "chat-3-line",
+          "title": "Board",
+          "output": "markdown"
+        },
+        {
+          "match": "colony_post",
+          "name": "Post",
+          "icon": "send-plane-line",
+          "title": "Post",
+          "output": "text"
+        },
+        {
+          "match": "colony_tasks",
+          "name": "Tasks",
+          "icon": "list-check",
+          "title": "Tasks",
+          "output": "json"
+        },
+        {
+          "match": "colony_plan",
+          "name": "Plan",
+          "icon": "route-line",
+          "title": "Plan",
+          "output": "json"
+        },
+        {
+          "match": "colony_status",
+          "name": "Status",
+          "icon": "pulse-line",
+          "title": "Status",
+          "output": "json"
+        },
+        {
+          "match": "colony_*",
+          "name": "Colony",
+          "icon": "bug-line",
+          "output": "auto"
+        }
       ]
     }
   },

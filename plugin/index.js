@@ -210,7 +210,8 @@ var EVENT_TYPES = [
   "session.deleted",
   "session.archived",
   "session.unarchived",
-  "permission.asked"
+  "permission.asked",
+  "agent.updated"
 ];
 var pluginDir = path.dirname(fileURLToPath(import.meta.url));
 function pluginIsActive() {
@@ -346,7 +347,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.2.3",
+        version: "0.2.4",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -1862,6 +1863,13 @@ class ColonyRuntime {
     this.store = store;
     this.canonical = canonical;
   }
+  toolWatchdog = null;
+  onToolListChanged(check) {
+    this.toolWatchdog = () => void check().catch(() => {});
+  }
+  static isListEvent(event) {
+    return event.type === "agent.updated";
+  }
   language = "en";
   cachedLanguage() {
     return this.language;
@@ -2960,6 +2968,10 @@ Ask the user in this session — you are the only one who can. Do not leave it o
     return { to, sessionID: member.sessionID };
   }
   async handleEvent(event) {
+    if (ColonyRuntime.isListEvent(event)) {
+      this.toolWatchdog?.();
+      return;
+    }
     const sessionID = eventSessionID(event);
     if (!sessionID)
       return;
@@ -3678,7 +3690,7 @@ var tools = [
 ];
 var TOOL_NAMES = tools.map((tool) => tool.name);
 async function registerTools(ctx, runtime) {
-  await ctx.tool.transform((editor) => {
+  return await ctx.tool.transform((editor) => {
     for (const legacy of LEGACY_TOOLS) {
       try {
         editor.remove(legacy);
@@ -3777,6 +3789,56 @@ function registerGates(ctx, runtime) {
   });
 }
 
+// plugin/src/watchdog.ts
+async function watchTools(ctx, names, install) {
+  let stopped = false;
+  let repairing = false;
+  let reported = false;
+  const missing = async () => {
+    try {
+      const list = await ctx.tool.list();
+      const have = new Set((list ?? []).map((tool) => tool.name));
+      return names.filter((name) => !have.has(name));
+    } catch {
+      return [];
+    }
+  };
+  const check = async () => {
+    if (stopped || repairing)
+      return "ok";
+    const gone = await missing();
+    if (gone.length === 0)
+      return "ok";
+    repairing = true;
+    try {
+      try {
+        await ctx.tool.reload?.();
+      } catch {}
+      if ((await missing()).length > 0)
+        await install();
+      const after = await missing();
+      if (after.length === 0) {
+        console.log(`[colony] re-registered ${gone.length} tool(s) after the host rebuilt its tool list`);
+        reported = false;
+        return "repaired";
+      }
+      if (!reported) {
+        reported = true;
+        console.error(`[colony] ${after.length} tool(s) could not be re-registered: ${after.join(", ")}`);
+      }
+      return "lost";
+    } finally {
+      repairing = false;
+    }
+  };
+  return {
+    check,
+    stop: () => {
+      stopped = true;
+    }
+  };
+}
+
 // plugin/src/index.ts
 var src_default = {
   id: "openchamber-colony",
@@ -3787,7 +3849,17 @@ var src_default = {
     const store = new ColonyStore(ctx, ctx.location.project.id, ctx.location.project.canonical);
     await store.init();
     const runtime = new ColonyRuntime(ctx, store, canonical);
-    await registerTools(ctx, runtime);
+    let tools = await registerTools(ctx, runtime);
+    const watchdog = await watchTools(ctx, TOOL_NAMES, async () => {
+      try {
+        await Promise.resolve(tools?.dispose?.());
+      } catch {}
+      tools = await registerTools(ctx, runtime);
+      return tools;
+    });
+    runtime.onToolListChanged(() => watchdog.check());
+    const watchTimer = setInterval(() => void watchdog.check(), 60000);
+    watchTimer.unref?.();
     await registerGates(ctx, runtime);
     registerPromptReminder(ctx, runtime);
     await registerIdleHook(ctx, runtime);
