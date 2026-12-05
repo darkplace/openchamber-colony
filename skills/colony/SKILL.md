@@ -289,7 +289,10 @@ When the goal is met or definitively blocked:
 - **The board outlives the turn.** Use `colony_read({ since: 0 })` if you lose
   your place.
 - **A child's result wakes you.** You do not need to poll for a worker that is
-  still working; end your turn and let it report.
+  still working; end your turn and let it report. A worker whose turn ends with
+  no report does not vanish: its task closes with that reason, the board says
+  `[no-report]`, and you are woken. Read its session before reassigning, because
+  the work may exist on disk with no report attached.
 - **Respect the user's language.** The colony's prose language is chosen in the
   extension's Settings (it defaults to the interface language). OpenChamber gives
   it to your session as an instruction from the extension, under "From the
