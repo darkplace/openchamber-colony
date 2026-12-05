@@ -347,7 +347,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.2.6",
+        version: "0.2.7",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -2288,7 +2288,7 @@ Use colony_start, then colony_add for the workers you need.`);
     if (settled.review) {
       await this.notifyQueen(`${settled.review} completed. Review with colony_review or read with colony_tasks.`, `Colony ${settled.review}`, `task-review:${settled.review}`);
     } else if (settled.cancelled) {
-      await this.notifyQueen(`${settled.cancelled} ended with no report. Check the worker's session; the work may exist on disk. Reassign with colony_spawn or close it.`, `Colony ${settled.cancelled} has no report`, `task-noreport:${settled.cancelled}`);
+      await this.notifyQueen(`${settled.cancelled} ended with no report. Check the worker's session; the work may exist on disk. Reassign with colony_spawn or close it.`, `Colony ${settled.cancelled} has no report`, `task-noreport:${settled.cancelled}`, { evenIfClosed: true });
     }
     this.changed();
   }
@@ -2760,6 +2760,7 @@ Ask the user in this session — you are the only one who can. Do not leave it o
         } catch {}
       }
     }
+    this.cancelPendingWakes();
     this.changed();
     const retired = (await this.store.state).members[name];
     if (dirty.length > 0) {
@@ -2931,6 +2932,7 @@ Ask the user in this session — you are the only one who can. Do not leave it o
         metadata: { colony: this.store.state.id, summary }
       });
     }
+    this.cancelPendingWakes();
     await this.store.mutate((state) => {
       state.status = "done";
     });
@@ -3321,14 +3323,28 @@ Ask the user in this session — you are the only one who can. Do not leave it o
     }
     await this.prompt(sessionID, text, id);
   }
-  async notifyQueen(text, description, key) {
+  async notifyQueen(text, description, key, options = {}) {
     const state = this.store.state;
     const queen = state?.queen;
     if (!queen)
       return;
-    if (state.status === "done")
+    const closed = state.status === "done";
+    if (closed && !options.evenIfClosed)
       return;
+    const taskId = /^(TASK-[0-9a-f]{6})\b/.exec(text)?.[1];
+    if (!options.evenIfClosed && taskId) {
+      const task = state.tasks.find((item) => item.id === taskId);
+      if (task && task.status !== "review")
+        return;
+    }
     await this.notify(queen.sessionID, text, description, `queen:${key}`);
+  }
+  cancelPendingWakes() {
+    this.pendingWakes.splice(0);
+    if (this.wakeTimer) {
+      clearTimeout(this.wakeTimer);
+      this.wakeTimer = null;
+    }
   }
   async queueWake(line) {
     this.pendingWakes.push(line);
