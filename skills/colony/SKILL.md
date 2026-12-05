@@ -293,6 +293,10 @@ When the goal is met or definitively blocked:
   costs nothing; do not retire it just to pause it.
 - **The board outlives the turn.** Use `colony_read({ since: 0 })` if you lose
   your place.
+- **A worktree is on `colony/<worker>`.** Its commits are reachable from that
+  branch and mergeable from it. If a spawn post says a worktree is still
+  detached, its work is not on a branch: tell the worker to commit, and record
+  the branch before retiring it.
 - **A child's result wakes you.** You do not need to poll for a worker that is
   still working; end your turn and let it report. A worker whose turn ends with
   no report does not vanish: its task closes with that reason, the board says

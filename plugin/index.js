@@ -346,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.2.1",
+        version: "0.2.2",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -803,20 +803,31 @@ function fitToStorage(state, max = STORAGE_VALUE_MAX) {
   if (board.length === 0)
     return { value: state, dropped: 0 };
   const budget = max - TRIM_RESERVE;
-  let keep = board.length;
-  while (keep > 0) {
-    const candidate = { ...state, board: board.slice(board.length - keep) };
-    if (bytesOf(candidate) <= budget)
+  const keepable = (post) => !(post && typeof post === "object" && post.kind === "report");
+  const order = [...board.keys()].sort((a, b) => {
+    const pa = board[a];
+    const pb = board[b];
+    const ra = keepable(pa) ? 0 : 1;
+    const rb = keepable(pb) ? 0 : 1;
+    return ra - rb || a - b;
+  });
+  const kept = new Set(board.keys());
+  let dropped = 0;
+  for (const index of order) {
+    if (bytesOf({ ...state, board: board.filter((_, i) => kept.has(i)) }) <= budget)
       break;
-    keep -= 1;
+    if (!kept.has(index))
+      continue;
+    kept.delete(index);
+    dropped += 1;
   }
-  const dropped = board.length - keep;
+  const survivors = board.filter((_, i) => kept.has(i));
   if (dropped === 0)
     return { value: state, dropped: 0 };
   const note = `${TRIM_NOTE_PREFIX} ${dropped} older post${dropped === 1 ? "" : "s"} dropped to keep the colony inside the host's storage limit.`;
   const trimmed = {
     ...state,
-    board: [...board.slice(board.length - keep), { seq: (state.seq ?? 0) + 1, ts: Date.now(), from: "system", kind: "system", text: note, mentions: [] }]
+    board: [...survivors, { seq: (state.seq ?? 0) + 1, ts: Date.now(), from: "system", kind: "system", text: note, mentions: [] }]
   };
   return { value: trimmed, dropped };
 }
@@ -2106,13 +2117,18 @@ Use colony_start, then colony_add for the workers you need.`);
     let child = null;
     let shared = workspace === "share";
     let worktreeRefusal = "";
+    let branchNote = "";
     try {
       if (workspace === "branch") {
         const wtName = `colony-${name}-${Date.now().toString(36).slice(-5)}`;
-        const branch = `colony/${name}`;
         try {
-          const created = await this.ctx.worktree.create({ projectID: this.store.projectID, name: wtName, branch });
+          const created = await this.ctx.worktree.create({ projectID: this.store.projectID, name: wtName });
           worktree = created.directory;
+          try {
+            await startWorkerBranch(worktree, name);
+          } catch (error) {
+            branchNote = errorText(error);
+          }
         } catch (error) {
           if (isGitWorktreeError(error)) {
             shared = true;
@@ -2187,6 +2203,9 @@ Use colony_start, then colony_add for the workers you need.`);
       next.members[name] = member;
       next.usageBase = { ...next.usageBase ?? {}, [child.id]: workerBase };
       next.tasks.push(taskRecord);
+      if (branchNote && worktree) {
+        this.store.addPost(next, "queen", "system", `[spawn] @${name} is in ${worktree} but still detached: ${branchNote}`);
+      }
       const placement = worktree ? `in ${worktree}` : shared ? `in the shared checkout (no git worktree available: ${worktreeRefusal || "the host refused, no reason given"})` : "in the shared checkout";
       this.store.addPost(next, "queen", "system", `[spawn] @${name} (${role}) ${placement}: ${task}`);
     });
@@ -3352,6 +3371,24 @@ async function pathsOutsideProject(brief, projectDir) {
     found.add(candidate);
   }
   return [...found];
+}
+async function startWorkerBranch(directory, name) {
+  const branch = `colony/${name}`;
+  const git = async (...args) => {
+    const { stdout } = await promisify(execFile)("git", ["-C", directory, ...args], { timeout: 1e4 });
+    return stdout.trim();
+  };
+  try {
+    const current = await git("symbolic-ref", "--quiet", "--short", "HEAD");
+    if (current)
+      return current;
+  } catch {}
+  await git("checkout", "-B", branch);
+  const after = await git("symbolic-ref", "--quiet", "--short", "HEAD").catch(() => "");
+  if (after !== branch) {
+    throw new Error(`branch_not_applied: ${directory} is still detached after checkout -B ${branch}`);
+  }
+  return branch;
 }
 async function uncommittedFiles(directory) {
   try {
