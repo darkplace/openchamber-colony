@@ -347,7 +347,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.2.4",
+        version: "0.2.5",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()
@@ -2761,7 +2761,16 @@ Ask the user in this session — you are the only one who can. Do not leave it o
       }
     }
     this.changed();
-    return (await this.store.state).members[name];
+    const retired = (await this.store.state).members[name];
+    if (dirty.length > 0) {
+      const names = dirty.slice(0, 8).join(", ");
+      const more = dirty.length > 8 ? ` and ${dirty.length - 8} more` : "";
+      return {
+        ...retired,
+        uncommittedWarning: `@${name} still has ${dirty.length} uncommitted file(s) in its worktree (${names}${more}). ` + "The worktree was kept. Commit or discard them, or the work is not in any branch."
+      };
+    }
+    return retired;
   }
   async unretire(args) {
     const name = args.member?.replace(/^@/, "").toLowerCase();
@@ -2883,6 +2892,21 @@ Ask the user in this session — you are the only one who can. Do not leave it o
           await this.ctx.session.update({ sessionID: member.sessionID, archived: true });
         } catch {}
       }
+      for (const member of Object.values(state.members)) {
+        const directory = member.worktree;
+        if (!directory || directory === state.projectDir)
+          continue;
+        try {
+          const dirty = await uncommittedFiles(directory);
+          if (dirty.length > 0) {
+            await this.store.mutate((next) => {
+              this.store.addPost(next, "system", "system", `[reset] @${member.name} keeps ${directory}: ${dirty.length} uncommitted file(s). Commit or discard them.`);
+            });
+            continue;
+          }
+          await this.ctx.worktree.remove({ projectID: this.store.projectID, directory, force: true });
+        } catch {}
+      }
     }
     await this.restoreQueenAgent();
     await this.store.clear();
@@ -2907,6 +2931,9 @@ Ask the user in this session — you are the only one who can. Do not leave it o
         metadata: { colony: this.store.state.id, summary }
       });
     }
+    await this.store.mutate((state) => {
+      state.status = "done";
+    });
     const members = Object.values(this.store.state.members);
     for (const member of members) {
       if (member.status === "retired" || member.status === "stopped")
@@ -3391,7 +3418,6 @@ async function pathsOutsideProject(brief, projectDir) {
   return [...found];
 }
 async function startWorkerBranch(directory, name) {
-  const branch = `colony/${name}`;
   const git = async (...args) => {
     const { stdout } = await promisify(execFile)("git", ["-C", directory, ...args], { timeout: 1e4 });
     return stdout.trim();
@@ -3401,6 +3427,20 @@ async function startWorkerBranch(directory, name) {
     if (current)
       return current;
   } catch {}
+  const wanted = `colony/${name}`;
+  const inUse = async (branch) => {
+    try {
+      const worktrees = await git("worktree", "list", "--porcelain");
+      return worktrees.split(`
+`).some((line) => line === `branch refs/heads/${branch}`);
+    } catch {
+      return false;
+    }
+  };
+  let branch = wanted;
+  for (let suffix = 2;suffix < 100 && await inUse(branch); suffix += 1) {
+    branch = `${wanted}-${suffix}`;
+  }
   await git("checkout", "-B", branch);
   const after = await git("symbolic-ref", "--quiet", "--short", "HEAD").catch(() => "");
   if (after !== branch) {
