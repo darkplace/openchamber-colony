@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-e8b74a"></a>
   <img alt="OpenChamber" src="https://img.shields.io/badge/OpenChamber-%E2%89%A5%202.7.2-6e7bd4">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.7-e8b74a">
+  <img alt="version" src="https://img.shields.io/badge/version-0.1.8-e8b74a">
   <img alt="agents" src="https://img.shields.io/badge/agents-colony-7bc96f">
   <img alt="inspired by Google Antigravity Swarm" src="https://img.shields.io/badge/inspired%20by-Antigravity%20Swarm-b8a06a">
 </p>
