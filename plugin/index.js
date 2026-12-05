@@ -346,7 +346,7 @@ data: ${JSON.stringify(payload)}
         projectID,
         canonical: ctx.location.project.canonical,
         host: ctx.app.version,
-        version: "0.1.7",
+        version: "0.1.8",
         tools,
         active: pluginIsActive(),
         permissionGate: permissionGateReady()

@@ -241,3 +241,38 @@ describe("the README says what a worker costs", () => {
     expect(skill).toMatch(/prefer fewer workers when the tooling is heavy/i);
   });
 });
+
+describe("the README keeps up with what ships", () => {
+  test("the version it shows is the version in the package", () => {
+    // The badge said 0.1.0 through six releases. A reader deciding whether to
+    // update looks at that number, and a stale one makes the install look dead.
+    const readme = read("README.md");
+    const version = (JSON.parse(read("package.json")) as { version: string }).version;
+    expect(readme).toContain(`version-${version}-`);
+  });
+
+  test("it promises no worktree where none can exist", () => {
+    // Measured on a real colony: the project folder was not a git repository,
+    // five workers shared one checkout, and the README still said every worker
+    // gets its own. The fallback is named where the promise is made.
+    const readme = read("README.md").replace(/\s+/g, " ");
+    expect(readme).toMatch(/not a git repository/i);
+    expect(readme).toMatch(/share the checkout|shared checkout/i);
+  });
+
+  test("a reportless worker is described, since it is what a user sees", () => {
+    // The behaviour exists and the skill tells the queen; a user reading the
+    // README should not meet it for the first time on the board.
+    const readme = read("README.md");
+    expect(readme).toMatch(/\[no-report\]|without a report/i);
+  });
+
+  test("it does not describe a step cap the agents no longer have", () => {
+    // The agents carried 32/48 steps and the README never said so; now that the
+    // cap is gone, a sentence claiming one would be wrong in the other
+    // direction. The absence is asserted in agents.test.ts; here the README
+    // simply says what happens instead.
+    const readme = read("README.md");
+    expect(readme).toMatch(/no step cap/i);
+  });
+});

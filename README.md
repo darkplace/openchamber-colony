@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-e8b74a"></a>
   <img alt="OpenChamber" src="https://img.shields.io/badge/OpenChamber-%E2%89%A5%202.7.2-6e7bd4">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-e8b74a">
+  <img alt="version" src="https://img.shields.io/badge/version-0.1.7-e8b74a">
   <img alt="agents" src="https://img.shields.io/badge/agents-colony-7bc96f">
   <img alt="inspired by Google Antigravity Swarm" src="https://img.shields.io/badge/inspired%20by-Antigravity%20Swarm-b8a06a">
 </p>
@@ -34,7 +34,9 @@ Colony puts a queen in charge of that nest.
   the workers' work.
 - **Every worker has its own chamber.** Each runs in a registered git worktree, so
   two of them never touch the same file and your checkout stays undisturbed until
-  the tunnels are joined.
+  the tunnels are joined. When the project folder is not a git repository there is
+  no worktree to make; the board says so, names the folder, and the workers share
+  the checkout instead of pretending they are isolated.
 - **The board is the trail.** Posts, reports, permission requests and reviews in
   one line, marked by author, with `@name` for one member and `@all` for the whole
   colony. You can read where the ants have been.
@@ -82,6 +84,10 @@ The queen reads that, sizes the work, and gives each piece to a worker in its ow
 worktree. From then on the panel shows the board, the roster and the nest while
 your session stays the place the queen talks to you.
 
+Starting again in a project whose last colony was closed needs nothing from you:
+the finished run stays on disk as history and the new one begins. A session can
+do that on its own, and so can the panel.
+
 ### Models
 
 Each colony runs on the model OpenChamber has selected, unless you choose
@@ -89,6 +95,15 @@ otherwise. Queen and workers can use a different provider, model and reasoning
 effort, saved per project so the next run starts the same way: open the panel's
 **Settings** tab and pick them there. A change saved while a colony runs applies
 to the queen immediately and to workers created after it.
+
+### What it costs
+
+The overview's figure is the colony's own spend: what its sessions cost from the
+moment it took them over. A colony started from a chat you have been using for
+weeks opens near zero, because the history before it is not the colony's work.
+Runs created before this was measured have no starting point recorded, and their
+line says *since the session began* rather than passing a lifetime total off as
+the colony's.
 
 ## What a worker inherits
 
@@ -104,6 +119,20 @@ price worth knowing before you spawn ten workers:
 Neither can be scoped to one worker today: the manifest has no per-session
 scope for skills or MCP, and an agent cannot drop them. If your project carries
 heavy tooling, the cheap colony is a small one.
+
+## When a worker goes quiet
+
+A worker's turn can end without a report: it ran out of room, the provider
+stopped, or it simply answered in prose and called nothing. Colony does not leave
+that task in `doing` while everyone waits:
+
+- The task closes with the reason and the board carries a `[no-report]` line.
+- The queen is woken and told, with the session to read before reassigning it.
+- The work may exist on disk even when the report does not, which is why the
+  queen is pointed at the session first.
+
+There is no step cap on either agent. OpenCode ends a turn when the model stops
+calling tools, and a cap only forces a final answer that can arrive empty.
 
 ## What it stores
 
@@ -132,15 +161,18 @@ Three surfaces, one colony:
 ```bash
 bun install
 bun run build      # the four bundles the host loads; they are committed
-bun test           # 340 tests
+bun test           # the whole suite
 bun run check      # the SDK's own package check
-bun run preview    # the panel against a mock SDK
-bun run package    # the zip, from the explicit list in scripts/package.ts
+bun run package    # the zip
 ```
 
 The bundles are versioned on purpose: a git install copies the repository and
 never builds it. `bun run build` inlines the version, and a test fails if the
 committed bundle stops matching its source.
+
+Some checks exist because the compiler cannot see them: the host silently drops
+an event type it does not know, so the plugin waits for a signal that never
+arrives, and a test reads the host's own log to catch it.
 
 ## Third-party
 
